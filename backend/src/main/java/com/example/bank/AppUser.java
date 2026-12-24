@@ -21,6 +21,11 @@ public class AppUser {
 
     private boolean enabled;
 
+    public Long getId() { return id; }
     public Role getRole() { return role; }
+    public void setRole(Role role) { this.role = role; }
     public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 }
