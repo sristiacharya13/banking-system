@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import CustomerProfilePage from './CustomerProfilePage.jsx';
 
 const csrfToken = () => document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
 
@@ -31,9 +32,14 @@ export default function App() {
   }
 
   const isAdmin = me.roles?.includes('ROLE_ADMIN');
+  const isCustomer = me.roles?.includes('ROLE_CUSTOMER');
 
   if (isAdmin) {
     return <AdminDashboard me={me} onLogout={logout} />;
+  }
+
+  if (isCustomer) {
+    return <CustomerProfilePage me={me} onLogout={logout} />;
   }
 
   return (
