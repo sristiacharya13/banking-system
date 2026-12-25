@@ -24,8 +24,16 @@ class CustomerServiceTest {
     @Autowired
     private AppUserRepository appUserRepository;
 
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private TransactionRecordRepository transactionRepository;
+
     @BeforeEach
     void setUp() {
+        transactionRepository.deleteAll();
+        accountRepository.deleteAll();
         customerRepository.deleteAll();
         appUserRepository.deleteAll();
     }

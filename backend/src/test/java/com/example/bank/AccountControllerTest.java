@@ -30,6 +30,9 @@ class AccountControllerTest {
     private AccountRepository accountRepository;
 
     @Autowired
+    private TransactionRecordRepository transactionRepository;
+
+    @Autowired
     private CustomerRepository customerRepository;
 
     @Autowired
@@ -37,6 +40,7 @@ class AccountControllerTest {
 
     @BeforeEach
     void setUp() {
+        transactionRepository.deleteAll();
         accountRepository.deleteAll();
         customerRepository.deleteAll();
         appUserRepository.deleteAll();

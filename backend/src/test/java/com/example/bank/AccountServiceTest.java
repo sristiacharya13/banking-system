@@ -30,8 +30,12 @@ class AccountServiceTest {
     @Autowired
     private AppUserRepository appUserRepository;
 
+    @Autowired
+    private TransactionRecordRepository transactionRepository;
+
     @BeforeEach
     void setUp() {
+        transactionRepository.deleteAll();
         accountRepository.deleteAll();
         customerRepository.deleteAll();
         appUserRepository.deleteAll();

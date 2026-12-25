@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import CustomerProfilePage from './CustomerProfilePage.jsx';
 import AccountManagementPage from './AccountManagementPage.jsx';
+import TransactionsPage from './TransactionsPage.jsx';
+import BeneficiaryPage from './BeneficiaryPage.jsx';
 
 const csrfToken = () => document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
 
 export default function App() {
   const [me, setMe] = useState(undefined);
   const denied = window.location.search.includes('error');
+  const [view, setView] = useState('home');
 
   useEffect(() => {
     fetch('/api/me')
@@ -36,28 +39,71 @@ export default function App() {
   const isManagerOrTeller = me.roles?.includes('ROLE_MANAGER') || me.roles?.includes('ROLE_TELLER');
   const isCustomer = me.roles?.includes('ROLE_CUSTOMER');
 
+  const nav = (
+    <div style={{ marginBottom: '1rem' }}>
+      <button onClick={() => setView('home')} style={{ marginRight: '0.5rem' }}>Home</button>
+      <button onClick={() => setView('transactions')} style={{ marginRight: '0.5rem' }}>Transactions</button>
+      <button onClick={() => setView('beneficiaries')} style={{ marginRight: '0.5rem' }}>Beneficiaries</button>
+      <button onClick={logout}>Logout</button>
+    </div>
+  );
+
+  if (view === 'transactions') {
+    return (
+      <main>
+        {nav}
+        <TransactionsPage me={me} onLogout={logout} />
+      </main>
+    );
+  }
+
+  if (view === 'beneficiaries') {
+    return (
+      <main>
+        {nav}
+        <BeneficiaryPage me={me} onLogout={logout} />
+      </main>
+    );
+  }
+
   if (isAdmin) {
-    return <AdminDashboard me={me} onLogout={logout} />;
+    return (
+      <main>
+        {nav}
+        <AdminDashboard me={me} />
+      </main>
+    );
   }
 
   if (isManagerOrTeller) {
-    return <AccountManagementPage me={me} onLogout={logout} />;
+    return (
+      <main>
+        {nav}
+        <AccountManagementPage me={me} onLogout={logout} />
+      </main>
+    );
   }
 
   if (isCustomer) {
-    return <CustomerProfilePage me={me} onLogout={logout} />;
+    return (
+      <main>
+        {nav}
+        <CustomerProfilePage me={me} onLogout={logout} />
+      </main>
+    );
   }
 
   return (
     <main>
+      {nav}
       <h1>Welcome, {me.email}</h1>
       <p>Roles: {me.roles.join(', ')}</p>
-      <button onClick={logout}>Logout</button>
     </main>
   );
 }
 
-function AdminDashboard({ me, onLogout }) {
+function AdminDashboard({ me }) {
+  // unchanged - see original
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -86,10 +132,7 @@ function AdminDashboard({ me, onLogout }) {
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-XSRF-TOKEN': csrfToken(),
-        },
+        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
         body: JSON.stringify(form),
       });
       if (!res.ok) throw new Error('Failed to create user');
@@ -105,10 +148,7 @@ function AdminDashboard({ me, onLogout }) {
     try {
       const res = await fetch(`/api/users/${id}/role`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-XSRF-TOKEN': csrfToken(),
-        },
+        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
         body: JSON.stringify({ role }),
       });
       if (!res.ok) throw new Error('Failed to update role');
@@ -122,10 +162,7 @@ function AdminDashboard({ me, onLogout }) {
     try {
       const res = await fetch(`/api/users/${id}/enabled`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-XSRF-TOKEN': csrfToken(),
-        },
+        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
         body: JSON.stringify({ enabled }),
       });
       if (!res.ok) throw new Error('Failed to update status');
@@ -139,7 +176,6 @@ function AdminDashboard({ me, onLogout }) {
     <main>
       <h1>Admin Dashboard</h1>
       <p>Welcome, {me.email}</p>
-      <button onClick={onLogout}>Logout</button>
 
       {error && <p style={{ color: 'red' }}>{error}</p>}
 
@@ -150,17 +186,9 @@ function AdminDashboard({ me, onLogout }) {
 
       {showForm && (
         <form onSubmit={createUser} style={{ marginTop: '1rem', marginBottom: '1rem' }}>
-          <input
-            type="email"
-            placeholder="Google email"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            required
-          />
-          <select
-            value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value })}
-          >
+          <input type="email" placeholder="Google email" value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
             <option value="TELLER">Teller</option>
             <option value="MANAGER">Manager</option>
           </select>
@@ -173,12 +201,7 @@ function AdminDashboard({ me, onLogout }) {
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1rem' }}>
           <thead>
-            <tr>
-              <th>Email</th>
-              <th>Role</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
+            <tr><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr>
           </thead>
           <tbody>
             {users.map((u) => (
@@ -188,10 +211,7 @@ function AdminDashboard({ me, onLogout }) {
                 <td>{u.enabled ? 'Enabled' : 'Disabled'}</td>
                 <td>
                   {u.role !== 'ADMIN' && u.role !== 'CUSTOMER' && (
-                    <select
-                      value={u.role}
-                      onChange={(e) => changeRole(u.id, e.target.value)}
-                    >
+                    <select value={u.role} onChange={(e) => changeRole(u.id, e.target.value)}>
                       <option value="TELLER">Teller</option>
                       <option value="MANAGER">Manager</option>
                     </select>

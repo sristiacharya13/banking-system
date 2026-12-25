@@ -31,8 +31,16 @@ class CustomerControllerTest {
     @Autowired
     private CustomerRepository customerRepository;
 
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private TransactionRecordRepository transactionRepository;
+
     @BeforeEach
     void setUp() {
+        transactionRepository.deleteAll();
+        accountRepository.deleteAll();
         customerRepository.deleteAll();
         appUserRepository.deleteAll();
         AppUser user = new AppUser();
