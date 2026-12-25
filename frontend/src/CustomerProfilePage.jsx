@@ -1,35 +1,5 @@
 import { useEffect, useState } from 'react';
-
-// Shared fetch helper: credentials + CSRF header for mutations + JSON error message.
-async function apiRequest(url, options = {}) {
-  const method = (options.method || 'GET').toUpperCase();
-  const headers = { ...(options.headers || {}) };
-  if (options.body !== undefined && !headers['Content-Type']) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (method !== 'GET') {
-    const token = document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
-    if (token) headers['X-XSRF-TOKEN'] = token;
-  }
-
-  const res = await fetch(url, { ...options, method, headers, credentials: 'same-origin' });
-  if (!res.ok) {
-    let message = `Request failed with status ${res.status}`;
-    let data = null;
-    try {
-      data = await res.json();
-      if (data && data.message) message = data.message;
-    } catch {
-      // non-JSON error body
-    }
-    const error = new Error(message);
-    error.status = res.status;
-    error.data = data;
-    throw error;
-  }
-  if (res.status === 204) return null;
-  return res.json();
-}
+import apiRequest from './api.js';
 
 const emptyForm = { fullName: '', phoneNumber: '', dateOfBirth: '', address: '' };
 
@@ -71,9 +41,17 @@ export default function CustomerProfilePage({ me, onLogout }) {
   const [success, setSuccess] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
+const [editing, setEditing] = useState(false);
+const [saving, setSaving] = useState(false);
+const [reloadKey, setReloadKey] = useState(0);
+
+const [accounts, setAccounts] = useState([]);
+const [accountsLoading, setAccountsLoading] = useState(false);
+const [accountsError, setAccountsError] = useState(null);
+const [applying, setApplying] = useState(false);
+const [applyForm, setApplyForm] = useState({ accountType: 'SAVINGS', initialDeposit: '' });
+const [applyError, setApplyError] = useState(null);
+const [applySuccess, setApplySuccess] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,6 +82,29 @@ export default function CustomerProfilePage({ me, onLogout }) {
     };
   }, [reloadKey]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAccounts() {
+      if (!profile) return;
+      setAccountsLoading(true);
+      setAccountsError(null);
+      try {
+        const data = await apiRequest('/api/accounts/me');
+        if (cancelled) return;
+        setAccounts(Array.isArray(data) ? data : []);
+      } catch (e) {
+        if (cancelled) return;
+        setAccountsError(e.message);
+      } finally {
+        if (!cancelled) setAccountsLoading(false);
+      }
+    }
+    loadAccounts();
+    return () => {
+      cancelled = true;
+    };
+  }, [profile]);
+
   function handleChange(e) {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -133,6 +134,36 @@ export default function CustomerProfilePage({ me, onLogout }) {
       setActionError(e.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function validateApply(f) {
+    const errors = {};
+    if (!f.initialDeposit.trim()) errors.initialDeposit = 'Initial deposit is required';
+    else if (isNaN(Number(f.initialDeposit)) || Number(f.initialDeposit) <= 0) errors.initialDeposit = 'Enter a valid positive amount';
+    return errors;
+  }
+
+  async function handleApply(e) {
+    e.preventDefault();
+    const errors = validateApply(applyForm);
+    setApplyError(errors.initialDeposit || null);
+    if (errors.initialDeposit) return;
+    setApplying(true);
+    setApplyError(null);
+    setApplySuccess(null);
+    try {
+      const saved = await apiRequest('/api/accounts/apply', {
+        method: 'POST',
+        body: JSON.stringify({ accountType: applyForm.accountType, initialDeposit: Number(applyForm.initialDeposit) }),
+      });
+      setAccounts((prev) => [saved, ...prev]);
+      setApplyForm({ accountType: 'SAVINGS', initialDeposit: '' });
+      setApplySuccess('Account application submitted successfully.');
+    } catch (e) {
+      setApplyError(e.message);
+    } finally {
+      setApplying(false);
     }
   }
 
@@ -224,6 +255,66 @@ export default function CustomerProfilePage({ me, onLogout }) {
           <p><strong>Address:</strong> {profile.address}</p>
           <button onClick={startEdit}>Edit</button>
         </div>
+      )}
+
+      {profile && (
+        <section style={{ maxWidth: '28rem', textAlign: 'left', margin: '1rem auto' }}>
+          <h2>My Accounts</h2>
+          {accountsLoading && <p>Loading accounts...</p>}
+          {accountsError && <p style={{ color: 'crimson' }}>{accountsError}</p>}
+          {!accountsLoading && accounts.length === 0 && <p>No accounts yet. Apply for one below.</p>}
+          {!accountsLoading && accounts.length > 0 && (
+            <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '1rem' }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left' }}>Account Number</th>
+                  <th style={{ textAlign: 'left' }}>Type</th>
+                  <th style={{ textAlign: 'left' }}>Balance</th>
+                  <th style={{ textAlign: 'left' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.map((a) => (
+                  <tr key={a.id} style={{ borderBottom: '1px solid #eee' }}>
+                    <td style={{ padding: '0.5rem 0' }}>{a.accountNumber}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{a.accountType}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{a.balance}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{a.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          <h3 style={{ marginTop: '1.5rem' }}>Apply for a New Account</h3>
+          <form onSubmit={handleApply} noValidate style={{ marginBottom: '1rem' }}>
+            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Account type</label>
+            <select
+              name="accountType"
+              value={applyForm.accountType}
+              onChange={(e) => setApplyForm({ ...applyForm, accountType: e.target.value })}
+              style={{ padding: '0.4rem', marginRight: '0.5rem' }}
+            >
+              <option value="SAVINGS">Savings</option>
+              <option value="CURRENT">Current</option>
+            </select>
+            <label style={{ display: 'block', marginTop: '0.5rem', marginBottom: '0.25rem' }}>Initial deposit</label>
+            <input
+              name="initialDeposit"
+              type="number"
+              step="0.01"
+              min="0"
+              value={applyForm.initialDeposit}
+              onChange={(e) => setApplyForm({ ...applyForm, initialDeposit: e.target.value })}
+              style={{ padding: '0.4rem', marginRight: '0.5rem' }}
+            />
+            {applyError && <span style={{ color: 'crimson', marginLeft: '0.5rem' }}>{applyError}</span>}
+            <button type="submit" disabled={applying} style={{ marginTop: '0.5rem', padding: '0.4rem 0.8rem' }}>
+              {applying ? 'Applying...' : 'Apply'}
+            </button>
+            {applySuccess && <p style={{ color: 'green', marginTop: '0.5rem' }}>{applySuccess}</p>}
+          </form>
+        </section>
       )}
     </main>
   );
