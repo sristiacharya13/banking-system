@@ -80,4 +80,21 @@ public class BeneficiaryController {
     public BeneficiaryResponse rejectBeneficiary(@PathVariable Long id, @RequestBody AccountDecisionRequest request, Authentication auth) {
         return beneficiaryService.rejectBeneficiary(id, auth.getName(), request.rejectionReason());
     }
+
+    @jakarta.validation.constraints.NotNull
+    record OtpRequest(@jakarta.validation.constraints.Pattern(regexp = "\\d{6}") String otp) {}
+
+    @PostMapping("/{id}/otp")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public BeneficiaryResponse confirmOtp(@PathVariable Long id,
+            @Valid @RequestBody OtpRequest request, Authentication auth) {
+        return beneficiaryService.confirmOtp(id, request.otp(), auth.getName());
+    }
+
+    @PostMapping("/{id}/otp/resend")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<Void> resendOtp(@PathVariable Long id, Authentication auth) {
+        beneficiaryService.resendOtp(id, auth.getName());
+        return ResponseEntity.noContent().build();
+    }
 }

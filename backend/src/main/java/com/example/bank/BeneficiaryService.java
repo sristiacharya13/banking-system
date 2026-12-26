@@ -20,15 +20,21 @@ public class BeneficiaryService {
     private final AppUserRepository appUsers;
     private final CustomerRepository customers;
 
+    private final VerificationService verification;
+    private final OtpService otpService;
+
     @Value("${beneficiary.security.waiting-period-hours:24}")
     private int waitingPeriodHours;
 
     public BeneficiaryService(BeneficiaryRepository beneficiaries, AccountRepository accounts,
-                              AppUserRepository appUsers, CustomerRepository customers) {
+                              AppUserRepository appUsers, CustomerRepository customers,
+                              VerificationService verification, OtpService otpService){
         this.beneficiaries = beneficiaries;
         this.accounts = accounts;
         this.appUsers = appUsers;
         this.customers = customers;
+        this.verification=verification;
+        this.otpService=otpService;
     }
 
     @Transactional
@@ -52,10 +58,14 @@ public class BeneficiaryService {
         b.setBankName(request.bankName());
         b.setNickname(request.nickname());
         b.setStatus(Beneficiary.Status.PENDING);
-        b.setWaitingPeriodEndsAt(now.plusHours(waitingPeriodHours));
+        //b.setWaitingPeriodEndsAt(now.plusHours(waitingPeriodHours));
+        b.setIfsc(request.ifsc().trim().toUpperCase());
         b.setCreatedAt(now);
         b.setUpdatedAt(now);
-        return new BeneficiaryResponse(beneficiaries.save(b));
+        beneficiaries.save(b);
+        runVerification(b,email);
+        //return new BeneficiaryResponse(beneficiaries.save(b));
+        return new BeneficiaryResponse(b);
     }
 
     @Transactional(readOnly = true)
@@ -78,7 +88,7 @@ public class BeneficiaryService {
 
     @Transactional(readOnly = true)
     public List<BeneficiaryResponse> listPendingBeneficiaries() {
-        return beneficiaries.findByStatus(Beneficiary.Status.PENDING).stream()
+        return beneficiaries.findByStatus(Beneficiary.Status.VERIFIED).stream()
                 .map(BeneficiaryResponse::new)
                 .toList();
     }
@@ -96,8 +106,9 @@ public class BeneficiaryService {
         Beneficiary b = beneficiaries.findById(id)
                 .orElseThrow(() -> new BeneficiaryNotFoundException("Beneficiary not found"));
         checkOwnership(b, email);
-        if (b.getStatus() != Beneficiary.Status.PENDING) {
-            throw new AccountOperationException("Only pending beneficiaries can be edited");
+        if (b.getStatus() != Beneficiary.Status.PENDING && b.getStatus()!=Beneficiary.Status.VERIFICATION_FAILED) {
+            //throw new AccountOperationException("Only pending beneficiaries can be edited");
+            throw new AccountOperationException("This beneficiary can no longer be edited");
         }
 
         Account account = accounts.findById(request.accountId())
@@ -116,9 +127,12 @@ public class BeneficiaryService {
         b.setAccountNumber(request.accountNumber());
         b.setBankName(request.bankName());
         b.setNickname(request.nickname());
-        b.setWaitingPeriodEndsAt(LocalDateTime.now().plusHours(waitingPeriodHours));
+        //b.setWaitingPeriodEndsAt(LocalDateTime.now().plusHours(waitingPeriodHours));
+        b.setIfsc(request.ifsc().trim().toUpperCase());
         b.setUpdatedAt(LocalDateTime.now());
-        return new BeneficiaryResponse(beneficiaries.save(b));
+        runVerification(b,email);
+        //return new BeneficiaryResponse(beneficiaries.save(b));
+        return new BeneficiaryResponse(b);
     }
 
     @Transactional
@@ -126,9 +140,11 @@ public class BeneficiaryService {
         Beneficiary b = beneficiaries.findById(id)
                 .orElseThrow(() -> new BeneficiaryNotFoundException("Beneficiary not found"));
         checkOwnership(b, email);
-        if (b.getStatus() != Beneficiary.Status.PENDING) {
+        //if (b.getStatus() != Beneficiary.Status.PENDING) {
+        if (b.getStatus() == Beneficiary.Status.APPROVED || b.getStatus() == Beneficiary.Status.REJECTED) {
             throw new AccountOperationException("Only pending beneficiaries can be deleted");
         }
+        otpService.clear(id);
         beneficiaries.delete(b);
     }
 
@@ -138,11 +154,11 @@ public class BeneficiaryService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
         Beneficiary b = beneficiaries.findById(id)
                 .orElseThrow(() -> new BeneficiaryNotFoundException("Beneficiary not found"));
-        if (b.getStatus() != Beneficiary.Status.PENDING) {
-            throw new AccountOperationException("Only pending beneficiaries can be approved");
+        if (b.getStatus() != Beneficiary.Status.VERIFIED) {
+            throw new AccountOperationException("Only verified beneficiaries can be approved");
         }
         b.setStatus(Beneficiary.Status.APPROVED);
-        b.setVerifiedAt(LocalDateTime.now());
+        //b.setVerifiedAt(LocalDateTime.now());
         b.setVerifiedBy(manager);
         b.setWaitingPeriodEndsAt(null);
         b.setUpdatedAt(LocalDateTime.now());
@@ -155,29 +171,91 @@ public class BeneficiaryService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
         Beneficiary b = beneficiaries.findById(id)
                 .orElseThrow(() -> new BeneficiaryNotFoundException("Beneficiary not found"));
-        if (b.getStatus() != Beneficiary.Status.PENDING) {
-            throw new AccountOperationException("Only pending beneficiaries can be rejected");
+        if (b.getStatus() != Beneficiary.Status.VERIFIED) {
+            throw new AccountOperationException("Only verified beneficiaries can be rejected");
         }
         b.setStatus(Beneficiary.Status.REJECTED);
-        b.setVerifiedAt(LocalDateTime.now());
+        //b.setVerifiedAt(LocalDateTime.now());
         b.setVerifiedBy(manager);
+        b.setFailureReason(reason);
+        b.setWaitingPeriodEndsAt(null);
         b.setUpdatedAt(LocalDateTime.now());
-        return new BeneficiaryResponse(beneficiaries.save(b));
+        //return new BeneficiaryResponse(beneficiaries.save(b));
+        return new BeneficiaryResponse(b);
+    }
+
+    // @Transactional
+    // @Scheduled(fixedDelayString = "${beneficiary.security.waiting-period-check-minutes:60}",timeUnit = TimeUnit.MINUTES)
+    // public void autoActivateWaitingPeriod() {
+    //     LocalDateTime now = LocalDateTime.now();
+    //     List<Beneficiary> due = beneficiaries.findByWaitingPeriodEndsAtBeforeAndStatus(now, Beneficiary.Status.PENDING);
+    //     for (Beneficiary b : due) {
+    //         b.setStatus(Beneficiary.Status.APPROVED);
+    //         b.setVerifiedAt(now);
+    //         b.setVerifiedBy(null);
+    //         b.setWaitingPeriodEndsAt(null);
+    //         b.setUpdatedAt(now);
+    //         beneficiaries.save(b);
+    //     }
+    // }
+    @Transactional
+    @Scheduled(fixedDelayString = "${beneficiary.security.waiting-period-check-minutes:60}",
+        timeUnit = TimeUnit.MINUTES)
+    public void autoActivateWaitingPeriod() {
+        LocalDateTime now = LocalDateTime.now();
+        for (Beneficiary b : beneficiaries.findByWaitingPeriodEndsAtBeforeAndStatus(
+                now, Beneficiary.Status.VERIFIED)) {
+            b.setStatus(Beneficiary.Status.APPROVED);
+            b.setWaitingPeriodEndsAt(null);
+            b.setUpdatedAt(now);
+        }
+    }
+
+    private void runVerification(Beneficiary b, String email) {
+        var result = verification.verify(b.getIfsc(), b.getAccountNumber(), b.getName());
+        if (result.passed()) {
+            b.setStatus(Beneficiary.Status.PENDING);
+            b.setFailureReason(null);
+            otpService.send(b.getId(), email);
+        } else {
+            b.setStatus(Beneficiary.Status.VERIFICATION_FAILED);
+            b.setFailureReason(result.message());
+        }
+    }
+
+    // noRollbackFor keeps the failed-attempt count
+    @Transactional(noRollbackFor = AccountOperationException.class)
+    public BeneficiaryResponse confirmOtp(Long id, String otp, String email) {
+        Beneficiary b = pendingOwned(id, email);
+        if (!otpService.verify(id, otp)) {
+            throw new AccountOperationException("Invalid or expired OTP");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        b.setStatus(Beneficiary.Status.VERIFIED);
+        b.setVerifiedAt(now);
+        b.setWaitingPeriodEndsAt(now.plusHours(waitingPeriodHours));
+        b.setUpdatedAt(now);
+        return new BeneficiaryResponse(b);
     }
 
     @Transactional
-    @Scheduled(fixedDelayString = "${beneficiary.security.waiting-period-check-minutes:60}")
-    public void autoActivateWaitingPeriod() {
-        LocalDateTime now = LocalDateTime.now();
-        List<Beneficiary> due = beneficiaries.findByWaitingPeriodEndsAtBeforeAndStatus(now, Beneficiary.Status.PENDING);
-        for (Beneficiary b : due) {
-            b.setStatus(Beneficiary.Status.APPROVED);
-            b.setVerifiedAt(now);
-            b.setVerifiedBy(null);
-            b.setWaitingPeriodEndsAt(null);
-            b.setUpdatedAt(now);
-            beneficiaries.save(b);
+    public void resendOtp(Long id, String email) {
+        pendingOwned(id, email);
+        if (otpService.recentlySent(id)) {
+            throw new AccountOperationException("Wait a minute before requesting another OTP");
         }
+        otpService.send(id, email);
+    }
+
+    private Beneficiary pendingOwned(Long id, String email) {
+        Beneficiary b = beneficiaries.findById(id)
+            .orElseThrow(() -> new BeneficiaryNotFoundException("Beneficiary not found"));
+        checkOwnership(b, email);
+        // rows without an IFSC were never verified
+        if (b.getStatus() != Beneficiary.Status.PENDING || b.getIfsc() == null) {
+            throw new AccountOperationException("This beneficiary is not awaiting an OTP");
+        }
+        return b;
     }
 
     private void checkOwnership(Beneficiary b, String email) {

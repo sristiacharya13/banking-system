@@ -20,6 +20,10 @@ public record BeneficiaryRequest(
         String bankName,
 
         @Size(max = 100, message = "Nickname must be at most 100 characters")
-        String nickname
+        String nickname,
+
+        @NotBlank(message="IFSC is required")
+        @Size(max=11)
+        String ifsc
 ) {
 }

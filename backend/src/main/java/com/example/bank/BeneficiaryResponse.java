@@ -16,7 +16,9 @@ public record BeneficiaryResponse(
         LocalDateTime waitingPeriodEndsAt,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        boolean active
+        boolean active,
+        String ifsc,
+        String failureReason
 ) {
     public BeneficiaryResponse(Beneficiary b) {
         this(
@@ -33,7 +35,9 @@ public record BeneficiaryResponse(
                 b.getWaitingPeriodEndsAt(),
                 b.getCreatedAt(),
                 b.getUpdatedAt(),
-                b.getStatus() == Beneficiary.Status.APPROVED
-        );
+                b.getStatus() == Beneficiary.Status.APPROVED,
+                b.getIfsc(),
+                b.getFailureReason()
+            );
     }
 }

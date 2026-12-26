@@ -2,36 +2,42 @@ package com.example.bank;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @Transactional
 class BeneficiaryServiceTest {
 
-    @Autowired
-    private BeneficiaryService beneficiaryService;
+    private static final String CUSTOMER = "cust@example.com";
+    private static final String OTHER = "other@example.com";
+    private static final String MANAGER = "manager@example.com";
 
-    @Autowired
-    private BeneficiaryRepository beneficiaryRepository;
+    @Autowired private BeneficiaryService beneficiaryService;
+    @Autowired private BeneficiaryRepository beneficiaryRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private CustomerRepository customerRepository;
+    @Autowired private AppUserRepository appUserRepository;
 
-    @Autowired
-    private AccountRepository accountRepository;
+    @MockitoBean private VerificationService verification;
+    @MockitoBean private OtpService otpService;
 
-    @Autowired
-    private CustomerRepository customerRepository;
-
-    @Autowired
-    private AppUserRepository appUserRepository;
+    private Account account;
 
     @BeforeEach
     void setUp() {
@@ -39,226 +45,197 @@ class BeneficiaryServiceTest {
         accountRepository.deleteAll();
         customerRepository.deleteAll();
         appUserRepository.deleteAll();
+
+        createCustomer(CUSTOMER);
+        createUser(MANAGER, AppUser.Role.MANAGER);
+        account = createAccount(CUSTOMER, "CR1234567890", Account.Status.ACTIVE);
+
+        when(verification.verify(any(), any(), any()))
+                .thenReturn(new VerificationService.Result(true, "Verified"));
+        when(otpService.verify(any(), eq("123456"))).thenReturn(true);
     }
 
-    private AppUser createCustomer(String email) {
-        return appUserRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
-            AppUser user = new AppUser();
-            user.setEmail(email);
-            user.setRole(AppUser.Role.CUSTOMER);
-            user.setEnabled(true);
-            return appUserRepository.save(user);
-        });
+    private AppUser createUser(String email, AppUser.Role role) {
+        AppUser user = new AppUser();
+        user.setEmail(email);
+        user.setRole(role);
+        user.setEnabled(true);
+        return appUserRepository.save(user);
     }
 
-    private Customer createCustomerProfile(String email) {
-        AppUser appUser = createCustomer(email);
+    private void createCustomer(String email) {
         Customer customer = new Customer();
-        customer.setAppUser(appUser);
+        customer.setAppUser(createUser(email, AppUser.Role.CUSTOMER));
         customer.setFullName("John Doe");
         customer.setPhoneNumber("1234567890");
         customer.setDateOfBirth(LocalDate.of(1990, 1, 1));
         customer.setAddress("123 Main St");
         customer.setCreatedAt(LocalDateTime.now());
         customer.setUpdatedAt(LocalDateTime.now());
-        return customerRepository.save(customer);
+        customerRepository.save(customer);
     }
 
-    private Account createActiveAccount(String email) {
-        AppUser appUser = createCustomer(email);
-        Account account = new Account();
-        account.setAccountNumber("CR1234567890");
-        account.setType(Account.Type.SAVINGS);
-        account.setBalance(new BigDecimal("1000.00"));
-        account.setStatus(Account.Status.ACTIVE);
-        account.setAppUser(appUser);
-        account.setCreatedAt(LocalDateTime.now());
-        account.setUpdatedAt(LocalDateTime.now());
-        return accountRepository.save(account);
+    private Account createAccount(String email, String number, Account.Status status) {
+        Account a = new Account();
+        a.setAccountNumber(number);
+        a.setType(Account.Type.SAVINGS);
+        a.setBalance(new BigDecimal("1000.00"));
+        a.setStatus(status);
+        a.setAppUser(appUserRepository.findByEmailIgnoreCase(email).orElseThrow());
+        a.setCreatedAt(LocalDateTime.now());
+        a.setUpdatedAt(LocalDateTime.now());
+        return accountRepository.save(a);
     }
 
-    private AppUser createManager(String email) {
-        AppUser user = new AppUser();
-        user.setEmail(email);
-        user.setRole(AppUser.Role.MANAGER);
-        user.setEnabled(true);
-        return appUserRepository.save(user);
+    private BeneficiaryRequest request(Account from, String name) {
+        return new BeneficiaryRequest(from.getId(), name, "CR9999999999",
+                "Bank X", "nick", "DEMO0000001");
     }
 
-    private BeneficiaryRequest request() {
-        return new BeneficiaryRequest(null, "Jane Beneficiary", "CR9999999999", "Bank X", "My Savings");
+    private BeneficiaryResponse add() {
+        BeneficiaryResponse res = beneficiaryService.addBeneficiary(request(account, "Jane"), CUSTOMER);
+        beneficiaryRepository.flush();
+        return res;
+        //return beneficiaryService.addBeneficiary(request(account, "Jane"), CUSTOMER);
+    }
+
+    private BeneficiaryResponse addVerified() {
+        //return beneficiaryService.confirmOtp(add().id(), "123456", CUSTOMER);
+        BeneficiaryResponse res = beneficiaryService.confirmOtp(add().id(), "123456", CUSTOMER);
+        beneficiaryRepository.flush();
+        return res;
     }
 
     @Test
-    void addBeneficiary_shouldCreatePendingWithWaitingPeriod() {
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
+    void add_staysPendingAndSendsOtp() {
+        BeneficiaryResponse res = add();
 
-        BeneficiaryRequest req = new BeneficiaryRequest(account.getId(), "Jane Beneficiary", "CR9999999999", "Bank X", "My Savings");
-        BeneficiaryResponse res = beneficiaryService.addBeneficiary(req, "cust@example.com");
-
-        assertThat(res.id()).isNotNull();
         assertThat(res.status()).isEqualTo("PENDING");
+        assertThat(res.waitingPeriodEndsAt()).isNull();
         assertThat(res.active()).isFalse();
+        verify(otpService).send(res.id(), CUSTOMER);
+    }
+
+    @Test
+    void add_failedCheckIsRecorded() {
+        when(verification.verify(any(), any(), any()))
+                .thenReturn(new VerificationService.Result(false, "Name does not match"));
+
+        BeneficiaryResponse res = add();
+
+        assertThat(res.status()).isEqualTo("VERIFICATION_FAILED");
+        assertThat(beneficiaryRepository.findById(res.id()).orElseThrow().getFailureReason())
+                .isEqualTo("Name does not match");
+    }
+
+    @Test
+    void correctOtp_verifiesAndStartsWaitingPeriod() {
+        BeneficiaryResponse res = addVerified();
+
+        assertThat(res.status()).isEqualTo("VERIFIED");
+        assertThat(res.verifiedAt()).isNotNull();
         assertThat(res.waitingPeriodEndsAt()).isNotNull();
-        assertThat(res.name()).isEqualTo("Jane Beneficiary");
-        assertThat(res.accountId()).isEqualTo(account.getId());
     }
 
     @Test
-    void listMyBeneficiaries_shouldReturnOnlyOwn() {
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        AppUser otherAppUser = createCustomer("other@example.com");
-        Customer otherCustomer = new Customer();
-        otherCustomer.setAppUser(otherAppUser);
-        otherCustomer.setFullName("Other");
-        otherCustomer.setPhoneNumber("0000000000");
-        otherCustomer.setDateOfBirth(LocalDate.of(1991, 2, 2));
-        otherCustomer.setAddress("Elsewhere");
-        otherCustomer.setCreatedAt(LocalDateTime.now());
-        otherCustomer.setUpdatedAt(LocalDateTime.now());
-        customerRepository.save(otherCustomer);
-        Account otherAccount = new Account();
-        otherAccount.setAccountNumber("CR1111111111");
-        otherAccount.setType(Account.Type.SAVINGS);
-        otherAccount.setBalance(new BigDecimal("500.00"));
-        otherAccount.setStatus(Account.Status.ACTIVE);
-        otherAccount.setAppUser(otherAppUser);
-        otherAccount.setCreatedAt(LocalDateTime.now());
-        otherAccount.setUpdatedAt(LocalDateTime.now());
-        accountRepository.save(otherAccount);
+    void wrongOtp_staysPending() {
+        Long id = add().id();
 
-        beneficiaryService.addBeneficiary(new BeneficiaryRequest(account.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com");
-        beneficiaryService.addBeneficiary(new BeneficiaryRequest(otherAccount.getId(), "OtherB", "CR8888888888", "Bank Y", "n"), "other@example.com");
-
-        List<BeneficiaryResponse> mine = beneficiaryService.listMyBeneficiaries("cust@example.com");
-
-        assertThat(mine).hasSize(1);
-        assertThat(mine.get(0).name()).isEqualTo("Jane");
+        assertThrows(AccountOperationException.class,
+                () -> beneficiaryService.confirmOtp(id, "000000", CUSTOMER));
+        assertThat(beneficiaryRepository.findById(id).orElseThrow().getStatus())
+                .isEqualTo(Beneficiary.Status.PENDING);
     }
 
     @Test
-    void listAllBeneficiaries_shouldReturnAllForStaff() {
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        beneficiaryService.addBeneficiary(new BeneficiaryRequest(account.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com");
+    void manager_cannotApproveUnverified() {
+        Long id = add().id();
 
-        List<BeneficiaryResponse> all = beneficiaryService.listAllBeneficiaries();
-
-        assertThat(all).hasSize(1);
+        assertThrows(AccountOperationException.class,
+                () -> beneficiaryService.approveBeneficiary(id, MANAGER));
     }
 
     @Test
-    void getBeneficiary_shouldReturnDetail() {
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        BeneficiaryResponse added = beneficiaryService.addBeneficiary(
-                new BeneficiaryRequest(account.getId(), "Jane Beneficiary", "CR9999999999", "Bank X", "My Savings"), "cust@example.com");
+    void manager_approvesVerified() {
+        BeneficiaryResponse res =
+                beneficiaryService.approveBeneficiary(addVerified().id(), MANAGER);
 
-        BeneficiaryResponse detail = beneficiaryService.getBeneficiary(added.id(), "cust@example.com");
-
-        assertThat(detail.id()).isEqualTo(added.id());
-        assertThat(detail.name()).isEqualTo("Jane Beneficiary");
-        assertThat(detail.accountNumber()).isEqualTo(account.getAccountNumber());
-        assertThat(detail.active()).isFalse();
+        assertThat(res.status()).isEqualTo("APPROVED");
+        assertThat(res.active()).isTrue();
+        assertThat(res.verifiedBy()).isEqualTo(MANAGER);
     }
 
     @Test
-    void updateBeneficiary_shouldEditPending() {
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        BeneficiaryResponse added = beneficiaryService.addBeneficiary(
-                new BeneficiaryRequest(account.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com");
+    void manager_rejectsVerified() {
+        BeneficiaryResponse res = beneficiaryService.rejectBeneficiary(
+                addVerified().id(), MANAGER, "Suspicious");
 
-        BeneficiaryResponse updated = beneficiaryService.updateBeneficiary(added.id(),
-                new BeneficiaryRequest(account.getId(), "Jane Updated", "CR8888888888", "Bank Y", "nick"), "cust@example.com");
-
-        assertThat(updated.name()).isEqualTo("Jane Updated");
-        assertThat(updated.beneficiaryAccountNumber()).isEqualTo("CR8888888888");
-        assertThat(updated.nickname()).isEqualTo("nick");
+        assertThat(res.status()).isEqualTo("REJECTED");
+        assertThat(res.waitingPeriodEndsAt()).isNull();
     }
 
     @Test
-    void deleteBeneficiary_shouldRemovePending() {
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        BeneficiaryResponse added = beneficiaryService.addBeneficiary(
-                new BeneficiaryRequest(account.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com");
+    void scheduler_approvesOnlyVerifiedAfterWaitingPeriod() {
+        Long verified = addVerified().id();
+        Long pending = add().id();
+        LocalDateTime past = LocalDateTime.now().minusMinutes(1);
+        beneficiaryRepository.findById(verified).orElseThrow().setWaitingPeriodEndsAt(past);
+        beneficiaryRepository.findById(pending).orElseThrow().setWaitingPeriodEndsAt(past);
 
-        beneficiaryService.deleteBeneficiary(added.id(), "cust@example.com");
+        beneficiaryService.autoActivateWaitingPeriod();
 
-        assertThat(beneficiaryRepository.findById(added.id())).isEmpty();
+        assertThat(beneficiaryRepository.findById(verified).orElseThrow().getStatus())
+                .isEqualTo(Beneficiary.Status.APPROVED);
+        assertThat(beneficiaryRepository.findById(pending).orElseThrow().getStatus())
+                .isEqualTo(Beneficiary.Status.PENDING);
     }
 
     @Test
-    void approveBeneficiary_shouldActivate() {
-        createManager("manager@example.com");
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        BeneficiaryResponse added = beneficiaryService.addBeneficiary(
-                new BeneficiaryRequest(account.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com");
+    void update_runsVerificationAgain() {
+        Long id = add().id();
 
-        BeneficiaryResponse approved = beneficiaryService.approveBeneficiary(added.id(), "manager@example.com");
+        BeneficiaryResponse res = beneficiaryService.updateBeneficiary(
+                id, request(account, "Jane Updated"), CUSTOMER);
 
-        assertThat(approved.status()).isEqualTo("APPROVED");
-        assertThat(approved.active()).isTrue();
-        assertThat(approved.verifiedBy()).isEqualTo("manager@example.com");
-        assertThat(approved.verifiedAt()).isNotNull();
+        assertThat(res.name()).isEqualTo("Jane Updated");
+        verify(otpService, times(2)).send(id, CUSTOMER);
     }
 
     @Test
-    void rejectBeneficiary_shouldMarkRejected() {
-        createManager("manager@example.com");
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        BeneficiaryResponse added = beneficiaryService.addBeneficiary(
-                new BeneficiaryRequest(account.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com");
+    void delete_removesPending() {
+        Long id = add().id();
 
-        BeneficiaryResponse rejected = beneficiaryService.rejectBeneficiary(added.id(), "manager@example.com", "Invalid account");
+        beneficiaryService.deleteBeneficiary(id, CUSTOMER);
 
-        assertThat(rejected.status()).isEqualTo("REJECTED");
-        assertThat(rejected.active()).isFalse();
-        assertThat(rejected.verifiedBy()).isEqualTo("manager@example.com");
+        assertThat(beneficiaryRepository.findById(id)).isEmpty();
+        verify(otpService).clear(id);
     }
 
     @Test
-    void customer_cannotAccessOtherCustomerBeneficiary() {
-        Customer customer = createCustomerProfile("cust@example.com");
-        Account account = createActiveAccount("cust@example.com");
-        BeneficiaryResponse added = beneficiaryService.addBeneficiary(
-                new BeneficiaryRequest(account.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com");
+    void lists_showOwnAndAll() {
+        createCustomer(OTHER);
+        Account otherAccount = createAccount(OTHER, "CR1111111111", Account.Status.ACTIVE);
+        add();
+        beneficiaryService.addBeneficiary(request(otherAccount, "OtherB"), OTHER);
 
-        AppUser otherAppUser = createCustomer("other@example.com");
-        Customer otherCustomer = new Customer();
-        otherCustomer.setAppUser(otherAppUser);
-        otherCustomer.setFullName("Other");
-        otherCustomer.setPhoneNumber("0000000000");
-        otherCustomer.setDateOfBirth(LocalDate.of(1991, 2, 2));
-        otherCustomer.setAddress("Elsewhere");
-        otherCustomer.setCreatedAt(LocalDateTime.now());
-        otherCustomer.setUpdatedAt(LocalDateTime.now());
-        customerRepository.save(otherCustomer);
-
-        assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> beneficiaryService.getBeneficiary(added.id(), "other@example.com"));
+        assertThat(beneficiaryService.listMyBeneficiaries(CUSTOMER)).hasSize(1);
+        assertThat(beneficiaryService.listAllBeneficiaries()).hasSize(2);
     }
 
     @Test
-    void nonActiveAccount_cannotAddBeneficiary() {
-        AppUser appUser = createCustomer("cust@example.com");
-        Account frozen = new Account();
-        frozen.setAccountNumber("CRFROZEN0001");
-        frozen.setType(Account.Type.SAVINGS);
-        frozen.setBalance(new BigDecimal("100.00"));
-        frozen.setStatus(Account.Status.FROZEN);
-        frozen.setAppUser(appUser);
-        frozen.setCreatedAt(LocalDateTime.now());
-        frozen.setUpdatedAt(LocalDateTime.now());
-        accountRepository.save(frozen);
+    void otherCustomer_cannotView() {
+        Long id = add().id();
+        createCustomer(OTHER);
 
-        assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> beneficiaryService.addBeneficiary(
-                        new BeneficiaryRequest(frozen.getId(), "Jane", "CR9999999999", "Bank X", "n"), "cust@example.com"));
+        assertThrows(ResponseStatusException.class,
+                () -> beneficiaryService.getBeneficiary(id, OTHER));
+    }
+
+    @Test
+    void frozenAccount_cannotAdd() {
+        Account frozen = createAccount(CUSTOMER, "CRFROZEN0001", Account.Status.FROZEN);
+
+        assertThrows(ResponseStatusException.class,
+                () -> beneficiaryService.addBeneficiary(request(frozen, "Jane"), CUSTOMER));
     }
 }

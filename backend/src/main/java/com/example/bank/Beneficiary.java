@@ -2,6 +2,9 @@ package com.example.bank;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,7 +21,7 @@ import jakarta.persistence.Table;
 @Table(name = "beneficiary")
 public class Beneficiary {
 
-    public enum Status { PENDING, APPROVED, REJECTED }
+    public enum Status { PENDING, VERIFICATION_FAILED, VERIFIED, APPROVED, REJECTED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -41,6 +44,7 @@ public class Beneficiary {
     private String nickname;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private Status status;
 
@@ -53,6 +57,12 @@ public class Beneficiary {
 
     @Column(name = "waiting_period_ends_at")
     private LocalDateTime waitingPeriodEndsAt;
+
+    @Column(length=11)
+    private String ifsc;
+
+    @Column(name="failure_reason")
+    private String failureReason;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -80,6 +90,11 @@ public class Beneficiary {
     public void setVerifiedBy(AppUser verifiedBy) { this.verifiedBy = verifiedBy; }
     public LocalDateTime getWaitingPeriodEndsAt() { return waitingPeriodEndsAt; }
     public void setWaitingPeriodEndsAt(LocalDateTime waitingPeriodEndsAt) { this.waitingPeriodEndsAt = waitingPeriodEndsAt; }
+    public String getIfsc(){ return ifsc; }
+    public void setIfsc(String ifsc){ this.ifsc=ifsc;}
+    public String getFailureReason(){ return failureReason; }
+    public void setFailureReason(String failureReason){this.failureReason=failureReason;}
+    
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
