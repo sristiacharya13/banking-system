@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
+import Assistant from './Assistant.jsx';
 
 const B_URL = '/api/beneficiaries';
 const EMPTY = { accountId: '', name: '', accountNumber: '', ifsc: '', bankName: '', nickname: '' };
@@ -172,6 +173,8 @@ export default function BeneficiaryPage({ me, onLogout }) {
       <p>Logged in as {me.email}</p>
       <button onClick={onLogout}>Logout</button>
       {!editing && notice}
+      
+      {isCustomer && <Assistant />}
 
       {isCustomer && (
         <section>
