@@ -2,254 +2,259 @@ import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
 
 const B_URL = '/api/beneficiaries';
+const EMPTY = { accountId: '', name: '', accountNumber: '', ifsc: '', bankName: '', nickname: '' };
+const FIELDS = [
+  ['name', 'Beneficiary Name', true],
+  ['accountNumber', 'Beneficiary Account Number', true],
+  ['ifsc', 'IFSC', true],
+  ['bankName', 'Bank Name'],
+  ['nickname', 'Nickname'],
+];
+const inputStyle = { padding: '0.4rem', marginBottom: '0.5rem', width: '100%' };
+
+function Fields({ values, onChange }) {
+  return FIELDS.map(([key, label, required]) => (
+    <label key={key} style={{ display: 'block' }}>
+      {label}
+      <input
+        value={values[key] || ''}
+        required={required}
+        maxLength={key === 'ifsc' ? 11 : undefined}
+        onChange={(e) => onChange({
+          ...values,
+          [key]: key === 'ifsc' ? e.target.value.toUpperCase() : e.target.value,
+        })}
+        style={inputStyle}
+      />
+    </label>
+  ));
+}
+
+const toBody = (f) => JSON.stringify({ ...f, accountId: Number(f.accountId) });
+
+const resultOf = (b) => (b.status === 'VERIFICATION_FAILED'
+  ? { ok: false, text: `Verification failed: ${b.failureReason}` }
+  : { ok: true, text: 'Checks passed (simulated penny drop). Enter the OTP sent to your email.' });
 
 export default function BeneficiaryPage({ me, onLogout }) {
-  const isStaff = me.roles?.includes('ROLE_MANAGER') || me.roles?.includes('ROLE_TELLER') || me.roles?.includes('ROLE_ADMIN');
   const isManager = me.roles?.includes('ROLE_MANAGER');
   const isCustomer = me.roles?.includes('ROLE_CUSTOMER');
+  const isStaff = isManager || me.roles?.includes('ROLE_TELLER') || me.roles?.includes('ROLE_ADMIN');
 
   const [accounts, setAccounts] = useState([]);
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [actionError, setActionError] = useState(null);
-  const [success, setSuccess] = useState(null);
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState(EMPTY);
+  const [editing, setEditing] = useState(null);
+  const [otps, setOtps] = useState({});
 
-  const [form, setForm] = useState({ accountId: '', name: '', accountNumber: '', bankName: '', nickname: '' });
-  const [submitting, setSubmitting] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({});
-
-  async function loadAccounts() {
-    if (!isCustomer) return;
-    try {
-      const data = await apiRequest('/api/accounts/me');
-      setAccounts(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function loadBeneficiaries() {
-    setLoading(true);
-    setError(null);
-    try {
-      const url = isStaff ? B_URL : `${B_URL}/me`;
-      const data = await apiRequest(url);
-      setBeneficiaries(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
+  async function load() {
+    const data = await apiRequest(isStaff ? B_URL : `${B_URL}/me`);
+    setBeneficiaries(Array.isArray(data) ? data : []);
   }
 
   useEffect(() => {
-    loadAccounts();
-    loadBeneficiaries();
+    async function init() {
+      try {
+        if (isCustomer) {
+          const data = await apiRequest('/api/accounts/me');
+          setAccounts(Array.isArray(data) ? data : []);
+        }
+        await load();
+      } catch (e) {
+        setMessage({ ok: false, text: e.message });
+      } finally {
+        setLoading(false);
+      }
+    }
+    init();
   }, []);
 
-  async function handleAdd(e) {
+  // runs an action, shows its message and reloads the list
+  async function run(action) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setMessage(await action());
+    } catch (e) {
+      setMessage({ ok: false, text: e.message });
+    }
+    try {
+      await load();
+    } catch (e) {
+      setMessage({ ok: false, text: e.message });
+    }
+    setBusy(false);
+  }
+
+  function handleAdd(e) {
     e.preventDefault();
-    setSubmitting(true);
-    setActionError(null);
-    setSuccess(null);
-    try {
-      await apiRequest(B_URL, {
+    run(async () => {
+      const saved = await apiRequest(B_URL, { method: 'POST', body: toBody(form) });
+      setForm(EMPTY);
+      return resultOf(saved);
+    });
+  }
+
+  function handleUpdate(e) {
+    e.preventDefault();
+    const { id, ...values } = editing;
+    run(async () => {
+      const saved = await apiRequest(`${B_URL}/${id}`, { method: 'PUT', body: toBody(values) });
+      setEditing(null);
+      return resultOf(saved);
+    });
+  }
+
+  function handleOtp(e, id) {
+    e.preventDefault();
+    run(async () => {
+      await apiRequest(`${B_URL}/${id}/otp`, {
         method: 'POST',
-        body: JSON.stringify({
-          accountId: Number(form.accountId),
-          name: form.name,
-          accountNumber: form.accountNumber,
-          bankName: form.bankName,
-          nickname: form.nickname,
-        }),
+        body: JSON.stringify({ otp: otps[id] }),
       });
-      setSuccess('Beneficiary added. Pending approval or waiting period.');
-      setForm({ accountId: '', name: '', accountNumber: '', bankName: '', nickname: '' });
-      loadBeneficiaries();
-    } catch (e) {
-      setActionError(e.message);
-    } finally {
-      setSubmitting(false);
-    }
+      setOtps({ ...otps, [id]: '' });
+      return { ok: true, text: 'OTP verified. The waiting period has started.' };
+    });
   }
 
-  async function handleUpdate(id) {
-    setActionError(null);
-    setSuccess(null);
-    try {
-      await apiRequest(`${B_URL}/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          accountId: Number(editForm.accountId),
-          name: editForm.name,
-          accountNumber: editForm.accountNumber,
-          bankName: editForm.bankName,
-          nickname: editForm.nickname,
-        }),
-      });
-      setSuccess('Beneficiary updated.');
-      setEditingId(null);
-      loadBeneficiaries();
-    } catch (e) {
-      setActionError(e.message);
-    }
-  }
+  const resend = (id) => run(async () => {
+    await apiRequest(`${B_URL}/${id}/otp/resend`, { method: 'POST' });
+    return { ok: true, text: 'A new OTP has been sent.' };
+  });
 
-  async function handleDelete(id) {
+  function remove(id) {
     if (!window.confirm('Delete this beneficiary?')) return;
-    setActionError(null);
-    setSuccess(null);
-    try {
+    run(async () => {
       await apiRequest(`${B_URL}/${id}`, { method: 'DELETE' });
-      setSuccess('Beneficiary deleted.');
-      loadBeneficiaries();
-    } catch (e) {
-      setActionError(e.message);
-    }
+      return { ok: true, text: 'Beneficiary deleted.' };
+    });
   }
 
-  async function handleApprove(id) {
-    setActionError(null);
-    setSuccess(null);
-    try {
-      await apiRequest(`${B_URL}/${id}/approve`, { method: 'PUT' });
-      setSuccess('Beneficiary approved.');
-      loadBeneficiaries();
-    } catch (e) {
-      setActionError(e.message);
-    }
+  const approve = (id) => run(async () => {
+    await apiRequest(`${B_URL}/${id}/approve`, { method: 'PUT' });
+    return { ok: true, text: 'Beneficiary approved.' };
+  });
+
+  function reject(id) {
+    const reason = window.prompt('Rejection reason (optional):');
+    if (reason === null) return; // Cancel was clicked
+    run(async () => {
+      await apiRequest(`${B_URL}/${id}/reject`, {
+        method: 'PUT',
+        body: JSON.stringify({ rejectionReason: reason }),
+      });
+      return { ok: true, text: 'Beneficiary rejected.' };
+    });
   }
 
-  async function handleReject(id) {
-    const reason = window.prompt('Rejection reason (optional):') || '';
-    setActionError(null);
-    setSuccess(null);
-    try {
-      await apiRequest(`${B_URL}/${id}/reject`, { method: 'PUT', body: JSON.stringify({ rejectionReason: reason }) });
-      setSuccess('Beneficiary rejected.');
-      loadBeneficiaries();
-    } catch (e) {
-      setActionError(e.message);
-    }
-  }
+  const startEdit = (b) => setEditing({
+    id: b.id,
+    accountId: b.accountId,
+    name: b.name,
+    accountNumber: b.beneficiaryAccountNumber,
+    ifsc: b.ifsc || '',
+    bankName: b.bankName || '',
+    nickname: b.nickname || '',
+  });
 
-  if (loading) {
-    return (
-      <main>
-        <h1>Beneficiaries</h1>
-        <p>Loading...</p>
-        <button onClick={onLogout}>Logout</button>
-      </main>
-    );
-  }
+  if (loading) return <main><p>Loading...</p></main>;
+
+  const notice = message && (
+    <p style={{ color: message.ok ? 'green' : 'crimson' }}>{message.text}</p>
+  );
 
   return (
     <main>
       <h1>Beneficiaries</h1>
       <p>Logged in as {me.email}</p>
       <button onClick={onLogout}>Logout</button>
-
-      {success && <p style={{ color: 'green' }}>{success}</p>}
-      {actionError && <p style={{ color: 'crimson' }}>{actionError}</p>}
-      {error && <p style={{ color: 'crimson' }}>{error}</p>}
+      {!editing && notice}
 
       {isCustomer && (
-        <section style={{ marginTop: '1.5rem' }}>
+        <section>
           <h2>Add Beneficiary</h2>
-          <form onSubmit={handleAdd} noValidate style={{ maxWidth: '28rem', textAlign: 'left', margin: '1rem auto' }}>
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Your Account</label>
-            <select value={form.accountId} onChange={(e) => setForm({ ...form, accountId: e.target.value })} required style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }}>
-              <option value="">Select account</option>
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.accountNumber}</option>)}
-            </select>
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Beneficiary Name</label>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Beneficiary Account Number</label>
-            <input value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} required style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Bank Name</label>
-            <input value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Nickname</label>
-            <input value={form.nickname} onChange={(e) => setForm({ ...form, nickname: e.target.value })} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <button type="submit" disabled={submitting} style={{ padding: '0.4rem 0.8rem' }}>
-              {submitting ? 'Adding...' : 'Add Beneficiary'}
-            </button>
+          <form onSubmit={handleAdd} style={{ maxWidth: '28rem', margin: '1rem auto', textAlign: 'left' }}>
+            <label style={{ display: 'block' }}>
+              Your Account
+              <select value={form.accountId} required style={inputStyle}
+                onChange={(e) => setForm({ ...form, accountId: e.target.value })}>
+                <option value="">Select account</option>
+                {accounts.filter((a) => a.status === 'ACTIVE').map((a) => (
+                  <option key={a.id} value={a.id}>{a.accountNumber}</option>
+                ))}
+              </select>
+            </label>
+            <Fields values={form} onChange={setForm} />
+            <button disabled={busy}>{busy ? 'Please wait...' : 'Add Beneficiary'}</button>
           </form>
         </section>
       )}
 
-      <section style={{ marginTop: '1.5rem' }}>
+      <section>
         <h2>{isStaff ? 'All Beneficiaries' : 'My Beneficiaries'}</h2>
-        {beneficiaries.length === 0 ? (
-          <p>No beneficiaries found.</p>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        {beneficiaries.length === 0 ? <p>No beneficiaries found.</p> : (
+          <table style={{ width: '100%', textAlign: 'left' }}>
             <thead>
               <tr>
-                <th style={{ textAlign: 'left' }}>Name</th>
-                <th style={{ textAlign: 'left' }}>Account #</th>
-                <th style={{ textAlign: 'left' }}>Bank</th>
-                <th style={{ textAlign: 'left' }}>Status</th>
-                <th style={{ textAlign: 'left' }}>Waiting Period Ends</th>
-                <th style={{ textAlign: 'left' }}>Actions</th>
+                <th>Name</th><th>Account #</th><th>IFSC</th><th>Status</th>
+                <th>Waiting Period Ends</th><th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {beneficiaries.map((b) => (
-                <tr key={b.id} style={{ borderBottom: '1px solid #eee' }}>
-                  <td style={{ padding: '0.5rem 0' }}>{b.name}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{b.beneficiaryAccountNumber}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{b.bankName || '-'}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{b.status} {b.active ? '(Active)' : ''}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{b.waitingPeriodEndsAt || '-'}</td>
-                  <td style={{ padding: '0.5rem 0' }}>
-                    {isCustomer && b.status === 'PENDING' && (
-                      <>
-                        {editingId === b.id ? (
-                          <>
-                            <button onClick={() => handleUpdate(b.id)} style={{ marginRight: '0.3rem' }}>Save</button>
-                            <button onClick={() => setEditingId(null)}>Cancel</button>
-                          </>
-                        ) : (
-                          <>
-                            <button onClick={() => { setEditingId(b.id); setEditForm({ accountId: b.accountId, name: b.name, accountNumber: b.beneficiaryAccountNumber, bankName: b.bankName, nickname: b.nickname }); }} style={{ marginRight: '0.3rem' }}>Edit</button>
-                            <button onClick={() => handleDelete(b.id)} style={{ marginRight: '0.3rem' }}>Delete</button>
-                          </>
-                        )}
-                      </>
-                    )}
-                    {isManager && b.status === 'PENDING' && (
-                      <>
-                        <button onClick={() => handleApprove(b.id)} style={{ marginRight: '0.3rem' }}>Approve</button>
-                        <button onClick={() => handleReject(b.id)}>Reject</button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {beneficiaries.map((b) => {
+                const open = b.status === 'PENDING' || b.status === 'VERIFICATION_FAILED';
+                return (
+                  <tr key={b.id}>
+                    <td>{b.name}</td>
+                    <td>{b.beneficiaryAccountNumber}</td>
+                    <td>{b.ifsc || '-'}</td>
+                    <td>
+                      {b.status}
+                      {b.failureReason && <div><small>{b.failureReason}</small></div>}
+                    </td>
+                    <td>{b.waitingPeriodEndsAt && b.status === 'VERIFIED'
+                      ? new Date(b.waitingPeriodEndsAt).toLocaleString() : '-'}</td>
+                    <td>
+                      {isCustomer && b.status === 'PENDING' && b.ifsc && (
+                        <form onSubmit={(e) => handleOtp(e, b.id)}>
+                          <input value={otps[b.id] || ''} required placeholder="6-digit OTP"
+                            inputMode="numeric" pattern="\d{6}" maxLength={6}
+                            onChange={(e) => setOtps({ ...otps, [b.id]: e.target.value })} />
+                          <button disabled={busy}>Verify</button>
+                          <button type="button" disabled={busy} onClick={() => resend(b.id)}>Resend</button>
+                        </form>
+                      )}
+                      {isCustomer && open && <button onClick={() => startEdit(b)}>Edit</button>}
+                      {isCustomer && (open || b.status === 'VERIFIED') && (
+                        <button disabled={busy} onClick={() => remove(b.id)}>Delete</button>
+                      )}
+                      {isManager && b.status === 'VERIFIED' && (
+                        <>
+                          <button disabled={busy} onClick={() => approve(b.id)}>Approve</button>
+                          <button disabled={busy} onClick={() => reject(b.id)}>Reject</button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
       </section>
 
-      {editingId && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ background: 'white', padding: '1.5rem', borderRadius: '8px', maxWidth: '28rem', width: '90%' }}>
+      {editing && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <form onSubmit={handleUpdate} style={{ background: 'white', color: 'black', padding: '1.5rem', borderRadius: '8px', width: '90%', maxWidth: '28rem' }}>
             <h2>Edit Beneficiary</h2>
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Name</label>
-            <input value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Account Number</label>
-            <input value={editForm.accountNumber || ''} onChange={(e) => setEditForm({ ...editForm, accountNumber: e.target.value })} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Bank Name</label>
-            <input value={editForm.bankName || ''} onChange={(e) => setEditForm({ ...editForm, bankName: e.target.value })} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Nickname</label>
-            <input value={editForm.nickname || ''} onChange={(e) => setEditForm({ ...editForm, nickname: e.target.value })} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-            <div style={{ marginTop: '1rem' }}>
-              <button onClick={() => handleUpdate(editingId)} style={{ marginRight: '0.5rem' }}>Save</button>
-              <button onClick={() => setEditingId(null)}>Cancel</button>
-            </div>
-          </div>
+            {notice}
+            <Fields values={editing} onChange={setEditing} />
+            <button disabled={busy}>Save</button>
+            <button type="button" onClick={() => setEditing(null)}>Cancel</button>
+          </form>
         </div>
       )}
     </main>
