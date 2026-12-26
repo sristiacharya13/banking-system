@@ -10,4 +10,7 @@ public interface BeneficiaryRepository extends JpaRepository<Beneficiary, Long>,
     List<Beneficiary> findByStatus(Beneficiary.Status status);
     List<Beneficiary> findByAccountAndStatus(Account account, Beneficiary.Status status);
     List<Beneficiary> findByWaitingPeriodEndsAtBeforeAndStatus(LocalDateTime now, Beneficiary.Status status);
+
+    boolean existsByAccountAndAccountNumberAndIfscAndStatusNotAndIdNot(
+        Account account, String accountNumber, String ifsc, Beneficiary.Status status, Long id);
 }

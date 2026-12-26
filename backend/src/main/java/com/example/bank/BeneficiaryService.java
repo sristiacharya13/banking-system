@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -37,11 +38,11 @@ public class BeneficiaryService {
         this.otpService=otpService;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BeneficiaryResponse addBeneficiary(BeneficiaryRequest request, String email) {
         AppUser appUser = appUsers.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
-        Account account = accounts.findById(request.accountId())
+        Account account = accounts.findForUpdate(request.accountId())
                 .orElseThrow(() -> new AccountNotFoundException("Account not found"));
         if (account.getAppUser() == null || !account.getAppUser().getId().equals(appUser.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied to this account");
@@ -49,12 +50,13 @@ public class BeneficiaryService {
         if (account.getStatus() != Account.Status.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Beneficiaries can only be added to active accounts");
         }
+        rejectDuplicate(account, request, -1L);
 
         LocalDateTime now = LocalDateTime.now();
         Beneficiary b = new Beneficiary();
         b.setAccount(account);
         b.setName(request.name());
-        b.setAccountNumber(request.accountNumber());
+        b.setAccountNumber(request.accountNumber().trim());
         b.setBankName(request.bankName());
         b.setNickname(request.nickname());
         b.setStatus(Beneficiary.Status.PENDING);
@@ -101,7 +103,7 @@ public class BeneficiaryService {
         return new BeneficiaryResponse(b);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BeneficiaryResponse updateBeneficiary(Long id, BeneficiaryRequest request, String email) {
         Beneficiary b = beneficiaries.findById(id)
                 .orElseThrow(() -> new BeneficiaryNotFoundException("Beneficiary not found"));
@@ -111,7 +113,7 @@ public class BeneficiaryService {
             throw new AccountOperationException("This beneficiary can no longer be edited");
         }
 
-        Account account = accounts.findById(request.accountId())
+        Account account = accounts.findForUpdate(request.accountId())
                 .orElseThrow(() -> new AccountNotFoundException("Account not found"));
         AppUser appUser = appUsers.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
@@ -121,10 +123,10 @@ public class BeneficiaryService {
         if (account.getStatus() != Account.Status.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Beneficiaries can only be added to active accounts");
         }
-
+        rejectDuplicate(account, request, id);
         b.setAccount(account);
         b.setName(request.name());
-        b.setAccountNumber(request.accountNumber());
+        b.setAccountNumber(request.accountNumber().trim());
         b.setBankName(request.bankName());
         b.setNickname(request.nickname());
         //b.setWaitingPeriodEndsAt(LocalDateTime.now().plusHours(waitingPeriodHours));
@@ -270,6 +272,13 @@ public class BeneficiaryService {
                     || !b.getAccount().getAppUser().getId().equals(appUser.getId())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied to this beneficiary");
             }
+        }
+    }
+    private void rejectDuplicate(Account account, BeneficiaryRequest request, Long ownId) {
+        if (beneficiaries.existsByAccountAndAccountNumberAndIfscAndStatusNotAndIdNot(
+                account, request.accountNumber().trim(), request.ifsc().trim().toUpperCase(),
+                Beneficiary.Status.REJECTED, ownId)) {
+            throw new AccountOperationException("This beneficiary is already added");
         }
     }
 }

@@ -177,7 +177,9 @@ class BeneficiaryServiceTest {
     @Test
     void scheduler_approvesOnlyVerifiedAfterWaitingPeriod() {
         Long verified = addVerified().id();
-        Long pending = add().id();
+        //Long pending = add().id();
+        Long pending = beneficiaryService.addBeneficiary(new BeneficiaryRequest(account.getId(),
+        "Jane", "CR7777777777", "Bank X", "nick", "DEMO0000001"), CUSTOMER).id();
         LocalDateTime past = LocalDateTime.now().minusMinutes(1);
         beneficiaryRepository.findById(verified).orElseThrow().setWaitingPeriodEndsAt(past);
         beneficiaryRepository.findById(pending).orElseThrow().setWaitingPeriodEndsAt(past);
