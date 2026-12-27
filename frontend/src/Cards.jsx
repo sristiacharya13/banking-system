@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
 import CardPin from './CardPin.jsx';
+import Assistant from './Assistant.jsx';
 
 export default function Cards({ isCustomer }) {
   const [cards, setCards] = useState([]);
@@ -45,6 +46,7 @@ export default function Cards({ isCustomer }) {
   return (
     <section>
       <h2>Debit Cards</h2>
+      {isCustomer && <Assistant onDone={load} />}
       {isCustomer && (
         <>
           <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
