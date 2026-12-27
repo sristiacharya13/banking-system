@@ -21,21 +21,45 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 public class AssistantController {
+
     record Question(@NotBlank @Size(max = 300) String question) {}
 
     private final BeneficiaryService service;
+    private final TransactionService transactions;
+    private final AccountRepository accounts;
+    private final AppUserRepository users;
+    private final CustomerRepository customers;
     private final String modelName;
 
-    public AssistantController(BeneficiaryService service,
+    public AssistantController(BeneficiaryService service, TransactionService transactions,
+            AccountRepository accounts, AppUserRepository users, CustomerRepository customers,
             @Value("${ai.model:qwen3:1.7b}") String modelName) {
         this.service = service;
+        this.transactions = transactions;
+        this.accounts = accounts;
+        this.users = users;
+        this.customers = customers;
         this.modelName = modelName;
     }
 
     @PostMapping("/api/assistant")
     @PreAuthorize("hasRole('CUSTOMER')")
     public Map<String, String> ask(@Valid @RequestBody Question body, Authentication auth) {
+        // basic safeguard: the assistant is read-only
+        if (body.question().matches(
+                "(?is)^\\s*(please\\s+)?(approve|reject|delete|add|send|transfer)\\b.*")) {
+            return Map.of("answer", "I can only show information. I can't change anything.");
+        }
+
         try {
+            var user = users.findByEmailIgnoreCase(auth.getName()).orElseThrow();
+            String name = customers.findByAppUser(user)
+                    .map(c -> c.getFullName().trim().split("\\s+")[0])
+                    .orElse("there");
+
+            // tools are tied to the logged-in customer
+            var tools = new AssistantTools(service, transactions, accounts, user);
+
             var model = OllamaChatModel.builder()
                     .baseUrl("http://localhost:11434")
                     .modelName(modelName)
@@ -45,28 +69,35 @@ public class AssistantController {
 
             var agent = LlmAgent.builder()
                     .name("banking_assistant")
-                    .description("Answers questions about beneficiaries")
+                    .description("Looks up beneficiaries, balances and transactions")
                     .model(LangChain4j.builder().chatModel(model).modelName(modelName).build())
                     .instruction("""
-                            Use myBeneficiaries to answer. "Pending" means any status
-                            other than APPROVED or REJECTED. List each matching name
-                            with its reason. Use only the tool's data. If the question
-                            is about something else, say you can't help with it yet.
+                            Call the matching tool once.
+                            Beneficiaries: showBeneficiaries with PENDING, APPROVED,
+                            REJECTED, FAILED or ALL.
+                            Balance: showBalance. Transactions: showTransactions.
+                            For anything else, call no tool.
                             """)
-                    .tools(FunctionTool.create(
-                            new AssistantTools(service, auth.getName()), "myBeneficiaries"))
+                    .tools(FunctionTool.create(tools, "showBeneficiaries"),
+                           FunctionTool.create(tools, "showBalance"),
+                           FunctionTool.create(tools, "showTransactions"))
                     .build();
 
             var runner = new InMemoryRunner(agent);
             var session = runner.sessionService()
-                    .createSession(runner.appName(), auth.getName()).blockingGet();
-            var answer = new StringBuilder();
+                    .createSession(runner.appName(), auth.getName())
+                    .blockingGet();
+
+            // the model only picks the tool; its own wording is ignored
             runner.runAsync(auth.getName(), session.id(),
                             Content.fromParts(Part.fromText(body.question())))
-                    .blockingForEach(event -> {
-                        if (event.finalResponse()) answer.append(event.stringifyContent());
-                    });
-            return Map.of("answer", answer.toString());
+                    .blockingForEach(event -> {});
+
+            String result = tools.answer().isEmpty()
+                    ? "I can help with your beneficiaries, balances and recent transactions."
+                    : tools.answer();
+
+            return Map.of("answer", "Hi " + name + ",\n\n" + result);
         } catch (Exception e) {
             LoggerFactory.getLogger(getClass()).error("Assistant failed", e);
             return Map.of("answer", "The assistant is unavailable right now.");
