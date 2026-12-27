@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
+import CardPin from './CardPin.jsx';
 
 export default function Cards({ isCustomer }) {
   const [cards, setCards] = useState([]);
@@ -100,6 +101,7 @@ export default function Cards({ isCustomer }) {
                 <button>Save limits</button>
               </form>
             )}
+            {isCustomer && c.status === 'ACTIVE' && <CardPin cardId={c.id} />}
             {!isCustomer && c.status === 'REQUESTED' && (
               <>
                 <button onClick={() => act(c, 'approve')}>Approve</button>

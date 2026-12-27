@@ -21,6 +21,14 @@ public class CardOtpService {
     }
 
     public void send(Long cardId, String email) {
+        send(cardId, email, "Activate your debit card", "card activation");
+    }
+
+    public void sendForPin(Long cardId, String email) {
+        send(cardId, email, "Set your card PIN", "card PIN");
+    }
+
+    private void send(Long cardId, String email, String subject, String purpose) {
         int recent = db.sql("SELECT COUNT(*) FROM card_otp WHERE card_id = ? AND expires_at > ?")
                 .param(cardId).param(LocalDateTime.now().plusMinutes(4))
                 .query(Integer.class).single();
@@ -34,8 +42,8 @@ public class CardOtpService {
 
         var message = new SimpleMailMessage();
         message.setTo(email);
-        message.setSubject("Activate your debit card");
-        message.setText("Your card activation OTP is " + otp + ". It expires in 5 minutes.");
+        message.setSubject(subject);
+        message.setText("Your " + purpose + " OTP is " + otp + ". It expires in 5 minutes.");
         mail.send(message);
     }
 
