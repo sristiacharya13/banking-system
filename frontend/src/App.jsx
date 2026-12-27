@@ -3,6 +3,7 @@ import CustomerProfilePage from './CustomerProfilePage.jsx';
 import AccountManagementPage from './AccountManagementPage.jsx';
 import TransactionsPage from './TransactionsPage.jsx';
 import BeneficiaryPage from './BeneficiaryPage.jsx';
+import Cards from './Cards.jsx';
 
 const csrfToken = () => document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
 
@@ -36,14 +37,21 @@ export default function App() {
   }
 
   const isAdmin = me.roles?.includes('ROLE_ADMIN');
-  const isManagerOrTeller = me.roles?.includes('ROLE_MANAGER') || me.roles?.includes('ROLE_TELLER');
+  const isManager = me.roles?.includes('ROLE_MANAGER');
+  const isManagerOrTeller = isManager || me.roles?.includes('ROLE_TELLER');
   const isCustomer = me.roles?.includes('ROLE_CUSTOMER');
+  const canSeeCards = isCustomer || isManager;
+
+  const navButton = (target, label) => (
+    <button onClick={() => setView(target)} style={{ marginRight: '0.5rem' }}>{label}</button>
+  );
 
   const nav = (
     <div style={{ marginBottom: '1rem' }}>
-      <button onClick={() => setView('home')} style={{ marginRight: '0.5rem' }}>Home</button>
-      <button onClick={() => setView('transactions')} style={{ marginRight: '0.5rem' }}>Transactions</button>
-      <button onClick={() => setView('beneficiaries')} style={{ marginRight: '0.5rem' }}>Beneficiaries</button>
+      {navButton('home', 'Home')}
+      {navButton('transactions', 'Transactions')}
+      {navButton('beneficiaries', 'Beneficiaries')}
+      {canSeeCards && navButton('cards', 'Cards')}
       <button onClick={logout}>Logout</button>
     </div>
   );
@@ -62,6 +70,15 @@ export default function App() {
       <main>
         {nav}
         <BeneficiaryPage me={me} onLogout={logout} />
+      </main>
+    );
+  }
+
+  if (view === 'cards' && canSeeCards) {
+    return (
+      <main>
+        {nav}
+        <Cards isCustomer={isCustomer} />
       </main>
     );
   }
@@ -103,7 +120,6 @@ export default function App() {
 }
 
 function AdminDashboard({ me }) {
-  // unchanged - see original
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
