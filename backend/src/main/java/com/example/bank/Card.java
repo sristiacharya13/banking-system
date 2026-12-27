@@ -1,5 +1,6 @@
 package com.example.bank;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -35,6 +36,12 @@ public class Card {
     private LocalDateTime createdAt;
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+    @Column(name = "atm_limit")
+    private BigDecimal atmLimit = new BigDecimal("20000.00");
+    @Column(name = "pos_limit")
+    private BigDecimal posLimit = new BigDecimal("50000.00");
+    @Column(name = "online_limit")
+    private BigDecimal onlineLimit = new BigDecimal("25000.00");
     @Version
     private long version;
 
@@ -55,9 +62,33 @@ public class Card {
             throw new AccountOperationException("Card is " + status + ", expected " + from);
         }
         status = to;
+        // updatedBy = by;
+        // updatedAt = LocalDateTime.now();
+        touch(by);
+        if (to == Status.ISSUED) expiryDate = LocalDate.now().plusYears(5);
+    }
+
+    public void block(String by) {
+        if (status == Status.REQUESTED || status == Status.REJECTED || status == Status.BLOCKED) {
+            throw new AccountOperationException("A " + status + " card can't be blocked");
+        }
+        status = Status.BLOCKED;
+        touch(by);
+    }
+
+    public void setLimits(BigDecimal atm, BigDecimal pos, BigDecimal online, String by) {
+        if (status != Status.ACTIVE) {
+            throw new AccountOperationException("Limits can be changed only on an active card");
+        }
+        atmLimit = atm;
+        posLimit = pos;
+        onlineLimit = online;
+        touch(by);
+    }
+
+    private void touch(String by) {
         updatedBy = by;
         updatedAt = LocalDateTime.now();
-        if (to == Status.ISSUED) expiryDate = LocalDate.now().plusYears(5);
     }
 
     public void setRemarks(String remarks) { this.remarks = remarks; }
@@ -67,4 +98,7 @@ public class Card {
     public Status getStatus() { return status; }
     public LocalDate getExpiryDate() { return expiryDate; }
     public String getRemarks() { return remarks; }
+    public BigDecimal getAtmLimit() { return atmLimit; }
+    public BigDecimal getPosLimit() { return posLimit; }
+    public BigDecimal getOnlineLimit() { return onlineLimit; }
 }
