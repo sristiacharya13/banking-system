@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
 import Assistant from './Assistant.jsx';
+import { Modal, gradient } from './ui.jsx';
 
 const B_URL = '/api/beneficiaries';
 const EMPTY = { accountId: '', name: '', accountNumber: '', ifsc: '', bankName: '', nickname: '' };
@@ -11,13 +12,15 @@ const FIELDS = [
   ['bankName', 'Bank Name'],
   ['nickname', 'Nickname'],
 ];
-const inputStyle = { padding: '0.4rem', marginBottom: '0.5rem', width: '100%' };
+const field = 'w-full rounded-xl border border-white/10 bg-neutral-900 px-4 py-3 text-sm text-white outline-none focus:border-purple-500/50';
+const secondary = 'rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm text-white hover:bg-white/10';
 
 function Fields({ values, onChange }) {
   return FIELDS.map(([key, label, required]) => (
-    <label key={key} style={{ display: 'block' }}>
+    <label key={key} className="block text-sm text-neutral-400">
       {label}
       <input
+        className={`${field} mt-1`}
         value={values[key] || ''}
         required={required}
         maxLength={key === 'ifsc' ? 11 : undefined}
@@ -25,7 +28,6 @@ function Fields({ values, onChange }) {
           ...values,
           [key]: key === 'ifsc' ? e.target.value.toUpperCase() : e.target.value,
         })}
-        style={inputStyle}
       />
     </label>
   ));
@@ -62,7 +64,7 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
   useEffect(() => {
     async function init() {
       try {
-        if (isCustomer && showForm) {
+        if (isCustomer) {
           const data = await apiRequest('/api/accounts/me');
           setAccounts(Array.isArray(data) ? data : []);
         }
@@ -190,10 +192,10 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
       {showForm && (
         <section>
           {mode !== 'form' && <h2>Add Beneficiary</h2>}
-          <form onSubmit={handleAdd} style={{ maxWidth: '28rem', margin: '1rem auto', textAlign: 'left' }}>
-            <label style={{ display: 'block' }}>
+          <form onSubmit={handleAdd} className="max-w-md space-y-4 text-left">
+            <label className="block text-sm text-neutral-400">
               Your Account
-              <select value={form.accountId} required style={inputStyle}
+              <select value={form.accountId} required className={`${field} mt-1`}
                 onChange={(e) => setForm({ ...form, accountId: e.target.value })}>
                 <option value="">Select account</option>
                 {accounts.filter((a) => a.status === 'ACTIVE').map((a) => (
@@ -202,7 +204,9 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
               </select>
             </label>
             <Fields values={form} onChange={setForm} />
-            <button disabled={busy}>{busy ? 'Please wait...' : 'Add Beneficiary'}</button>
+            <button disabled={busy} className={`${gradient} rounded-xl px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50`}>
+              {busy ? 'Please wait...' : 'Add Beneficiary'}
+            </button>
           </form>
         </section>
       )}
@@ -263,15 +267,30 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
       )}
 
       {editing && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 }}>
-          <form onSubmit={handleUpdate} style={{ background: 'white', color: 'black', padding: '1.5rem', borderRadius: '8px', width: '90%', maxWidth: '28rem' }}>
-            <h2>Edit Beneficiary</h2>
+        <Modal title="Edit Beneficiary" onClose={() => setEditing(null)}>
+          <form onSubmit={handleUpdate} className="space-y-4 text-left">
             {notice}
+            <label className="block text-sm text-neutral-400">
+              Your Account
+              <select value={editing.accountId} required className={`${field} mt-1`}
+                onChange={(e) => setEditing({ ...editing, accountId: e.target.value })}>
+                <option value="">Select account</option>
+                {accounts.filter((a) => a.status === 'ACTIVE').map((a) => (
+                  <option key={a.id} value={a.id}>{a.accountNumber}</option>
+                ))}
+              </select>
+            </label>
             <Fields values={editing} onChange={setEditing} />
-            <button disabled={busy}>Save</button>
-            <button type="button" onClick={() => setEditing(null)}>Cancel</button>
+            <div className="flex flex-wrap gap-3 pt-2">
+              <button type="submit" disabled={busy} className={`${gradient} rounded-xl px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50`}>
+                {busy ? 'Saving...' : 'Save'}
+              </button>
+              <button type="button" className={secondary} onClick={() => setEditing(null)}>
+                Cancel
+              </button>
+            </div>
           </form>
-        </div>
+        </Modal>
       )}
     </main>
   );
