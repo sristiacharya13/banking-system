@@ -4,6 +4,7 @@ import AccountManagementPage from './AccountManagementPage.jsx';
 import TransactionsPage from './TransactionsPage.jsx';
 import BeneficiaryPage from './BeneficiaryPage.jsx';
 import Cards from './Cards.jsx';
+import SignInPage from './SignInPage.jsx';
 
 const csrfToken = () => document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
 
@@ -28,12 +29,7 @@ export default function App() {
   if (me === undefined) return <p>Loading...</p>;
 
   if (!me) {
-    return (
-      <main>
-        {denied && <p>This account is not authorised.</p>}
-        <a href="/oauth2/authorization/google">Sign in with Google</a>
-      </main>
-    );
+    return <SignInPage denied={denied} />;
   }
 
   const isAdmin = me.roles?.includes('ROLE_ADMIN');
