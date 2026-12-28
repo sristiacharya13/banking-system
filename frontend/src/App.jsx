@@ -5,6 +5,10 @@ import TransactionsPage from './TransactionsPage.jsx';
 import BeneficiaryPage from './BeneficiaryPage.jsx';
 import Cards from './Cards.jsx';
 import SignInPage from './SignInPage.jsx';
+import DashboardLayout from './DashboardLayout.jsx';
+import CustomerHome from './CustomerHome.jsx';
+import { Panel, Badge, gradient } from './ui.jsx';
+import TransferPage from './TransferPage.jsx';
 
 const csrfToken = () => document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
 
@@ -21,109 +25,63 @@ export default function App() {
   }, []);
 
   async function logout() {
-    const token = csrfToken();
-    await fetch('/logout', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } });
+    await fetch('/logout', { method: 'POST', headers: { 'X-XSRF-TOKEN': csrfToken() } });
     window.location.assign('/');
   }
 
-  if (me === undefined) return <p>Loading...</p>;
+  if (me === undefined) return <p className="p-8">Loading...</p>;
+  if (!me) return <SignInPage denied={denied} />;
 
-  if (!me) {
-    return <SignInPage denied={denied} />;
-  }
+  const has = (role) => me.roles?.includes(`ROLE_${role}`);
+  const isAdmin = has('ADMIN');
+  const isManager = has('MANAGER');
+  const isTeller = has('TELLER');
+  const isCustomer = has('CUSTOMER');
+  const userName = me.name || me.email.split('@')[0];
+  const role = isAdmin ? 'Administrator' : isManager ? 'Manager' : isTeller ? 'Teller' : 'Customer';
 
-  const isAdmin = me.roles?.includes('ROLE_ADMIN');
-  const isManager = me.roles?.includes('ROLE_MANAGER');
-  const isManagerOrTeller = isManager || me.roles?.includes('ROLE_TELLER');
-  const isCustomer = me.roles?.includes('ROLE_CUSTOMER');
-  const canSeeCards = isCustomer || isManager;
+  const items = [
+    { view: 'home', label: 'Home' },
+    isCustomer && { view: 'profile', label: 'Profile' },
+    isCustomer && { view: 'transfer', label: 'Transfer' },
+    !isAdmin && { view: 'transactions', label: 'Transactions' },
+    !isAdmin && { view: 'beneficiaries', label: 'Beneficiaries' },
+    (isCustomer || isManager) && { view: 'cards', label: 'Cards' },
+  ].filter(Boolean);
 
-  const navButton = (target, label) => (
-    <button onClick={() => setView(target)} style={{ marginRight: '0.5rem' }}>{label}</button>
+  // existing pages sit inside a white panel until each one is restyled
+  const page = (content) => (
+    <Panel><div className="page">{content}</div></Panel>
   );
 
-  const nav = (
-    <div style={{ marginBottom: '1rem' }}>
-      {navButton('home', 'Home')}
-      {navButton('transactions', 'Transactions')}
-      {navButton('beneficiaries', 'Beneficiaries')}
-      {canSeeCards && navButton('cards', 'Cards')}
-      <button onClick={logout}>Logout</button>
-    </div>
-  );
-
-  if (view === 'transactions') {
-    return (
-      <main>
-        {nav}
-        <TransactionsPage me={me} onLogout={logout} />
-      </main>
-    );
-  }
-
-  if (view === 'beneficiaries') {
-    return (
-      <main>
-        {nav}
-        <BeneficiaryPage me={me} onLogout={logout} />
-      </main>
-    );
-  }
-
-  if (view === 'cards' && canSeeCards) {
-    return (
-      <main>
-        {nav}
-        <Cards isCustomer={isCustomer} />
-      </main>
-    );
-  }
-
-  if (isAdmin) {
-    return (
-      <main>
-        {nav}
-        <AdminDashboard me={me} />
-      </main>
-    );
-  }
-
-  if (isManagerOrTeller) {
-    return (
-      <main>
-        {nav}
-        <AccountManagementPage me={me} onLogout={logout} />
-      </main>
-    );
-  }
-
-  if (isCustomer) {
-    return (
-      <main>
-        {nav}
-        <CustomerProfilePage me={me} onLogout={logout} />
-      </main>
-    );
+  function content() {
+    if (view === 'profile') return page(<CustomerProfilePage me={me} onLogout={logout} />);
+    if (view === 'transfer' && isCustomer) return <TransferPage />;
+    if (view === 'transactions') return page(<TransactionsPage me={me} onLogout={logout} />);
+    if (view === 'beneficiaries') return page(<BeneficiaryPage me={me} onLogout={logout} />);
+    if (view === 'cards') return page(<Cards isCustomer={isCustomer} />);
+    if (isAdmin) return <AdminDashboard />;
+    if (isManager || isTeller) return page(<AccountManagementPage me={me} onLogout={logout} />);
+    if (isCustomer) return <CustomerHome userName={userName} onNavigate={setView} />;
+    return <Panel>No role has been assigned to {me.email}.</Panel>;
   }
 
   return (
-    <main>
-      {nav}
-      <h1>Welcome, {me.email}</h1>
-      <p>Roles: {me.roles.join(', ')}</p>
-    </main>
+    <DashboardLayout items={items} view={view} onNavigate={setView}
+      userName={userName} role={role} onSignOut={logout}>
+      {content()}
+    </DashboardLayout>
   );
 }
 
-function AdminDashboard({ me }) {
+function AdminDashboard() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ email: '', role: 'TELLER' });
 
   async function fetchUsers() {
-    setLoading(true);
     try {
       const res = await fetch('/api/users');
       if (!res.ok) throw new Error('Failed to load users');
@@ -135,108 +93,90 @@ function AdminDashboard({ me }) {
     }
   }
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
+  useEffect(() => { fetchUsers(); }, []);
+
+  async function send(url, method, body, failure) {
+    setError('');
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(failure);
+      await fetchUsers();
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+  }
 
   async function createUser(e) {
     e.preventDefault();
-    try {
-      const res = await fetch('/api/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
-        body: JSON.stringify(form),
-      });
-      if (!res.ok) throw new Error('Failed to create user');
+    if (await send('/api/users', 'POST', form, 'Failed to create user')) {
       setShowForm(false);
       setForm({ email: '', role: 'TELLER' });
-      fetchUsers();
-    } catch (e) {
-      setError(e.message);
     }
   }
 
-  async function changeRole(id, role) {
-    try {
-      const res = await fetch(`/api/users/${id}/role`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
-        body: JSON.stringify({ role }),
-      });
-      if (!res.ok) throw new Error('Failed to update role');
-      fetchUsers();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function toggleEnabled(id, enabled) {
-    try {
-      const res = await fetch(`/api/users/${id}/enabled`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
-        body: JSON.stringify({ enabled }),
-      });
-      if (!res.ok) throw new Error('Failed to update status');
-      fetchUsers();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
+  const field = 'rounded-full border border-white/10 bg-neutral-900 px-4 py-2 text-sm';
+  const primary = `${gradient} rounded-full px-5 py-2 text-sm font-medium text-white`;
 
   return (
-    <main>
-      <h1>Admin Dashboard</h1>
-      <p>Welcome, {me.email}</p>
-
-      {error && <p style={{ color: 'red' }}>{error}</p>}
-
-      <h2>User Management</h2>
-      <button onClick={() => setShowForm(!showForm)}>
-        {showForm ? 'Cancel' : 'Create Employee'}
+    <Panel title="User management" action={
+      <button className={primary} onClick={() => setShowForm(!showForm)}>
+        {showForm ? 'Cancel' : 'Create employee'}
       </button>
+    }>
+      {error && <p className="mb-3 text-red-600">{error}</p>}
 
       {showForm && (
-        <form onSubmit={createUser} style={{ marginTop: '1rem', marginBottom: '1rem' }}>
-          <input type="email" placeholder="Google email" value={form.email}
+        <form onSubmit={createUser} className="mb-5 flex flex-wrap gap-3">
+          <input className={field} type="email" placeholder="Google email" value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+          <select className={field} value={form.role}
+            onChange={(e) => setForm({ ...form, role: e.target.value })}>
             <option value="TELLER">Teller</option>
             <option value="MANAGER">Manager</option>
           </select>
-          <button type="submit">Create</button>
+          <button className={primary}>Create</button>
         </form>
       )}
 
-      {loading ? (
-        <p>Loading users...</p>
-      ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1rem' }}>
-          <thead>
-            <tr><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td>{u.email}</td>
-                <td>{u.role}</td>
-                <td>{u.enabled ? 'Enabled' : 'Disabled'}</td>
-                <td>
-                  {u.role !== 'ADMIN' && u.role !== 'CUSTOMER' && (
-                    <select value={u.role} onChange={(e) => changeRole(u.id, e.target.value)}>
-                      <option value="TELLER">Teller</option>
-                      <option value="MANAGER">Manager</option>
-                    </select>
-                  )}
-                  <button onClick={() => toggleEnabled(u.id, !u.enabled)}>
-                    {u.enabled ? 'Disable' : 'Enable'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {loading ? <p>Loading users...</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-neutral-400">
+              <tr>{['Email', 'Role', 'Status', 'Actions'].map((h) => <th key={h} className="p-3">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id} className="border-t border-neutral-100">
+                  <td className="p-3 font-medium">{u.email}</td>
+                  <td className="p-3">{u.role}</td>
+                  <td className="p-3"><Badge status={u.enabled ? 'ACTIVE' : 'BLOCKED'} /></td>
+                  <td className="flex gap-2 p-3">
+                    {u.role !== 'ADMIN' && u.role !== 'CUSTOMER' && (
+                      <select className={field} value={u.role}
+                        onChange={(e) => send(`/api/users/${u.id}/role`, 'PUT',
+                          { role: e.target.value }, 'Failed to update role')}>
+                        <option value="TELLER">Teller</option>
+                        <option value="MANAGER">Manager</option>
+                      </select>
+                    )}
+                    <button className={field}
+                      onClick={() => send(`/api/users/${u.id}/enabled`, 'PUT',
+                        { enabled: !u.enabled }, 'Failed to update status')}>
+                      {u.enabled ? 'Disable' : 'Enable'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </main>
+    </Panel>
   );
 }

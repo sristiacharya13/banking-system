@@ -175,7 +175,8 @@ public class TransactionService {
     }
 
     private Account resolveAccount(Long accountId, String email) {
-        Account account = accounts.findById(accountId)
+        //Account account = accounts.findById(accountId)
+        Account account = accounts.findForUpdate(accountId)
                 .orElseThrow(() -> new AccountNotFoundException("Account not found"));
         // ownership check
         AppUser appUser = appUsers.findByEmailIgnoreCase(email).orElse(null);

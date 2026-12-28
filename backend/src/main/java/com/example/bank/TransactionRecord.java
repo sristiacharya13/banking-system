@@ -19,7 +19,7 @@ import jakarta.persistence.Table;
 @Table(name = "transaction_record")
 public class TransactionRecord {
 
-    public enum Type { DEPOSIT, WITHDRAWAL }
+    public enum Type { DEPOSIT, WITHDRAWAL, TRANSFER_OUT, TRANSFER_IN }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
