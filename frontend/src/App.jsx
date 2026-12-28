@@ -55,14 +55,14 @@ export default function App() {
   );
 
   function content() {
-    if (view === 'profile') return page(<CustomerProfilePage me={me} onLogout={logout} />);
+    if (view === 'profile') return <CustomerProfilePage />;
     if (view === 'transfer' && isCustomer) return <TransferPage />;
-    if (view === 'transactions') return page(<TransactionsPage me={me} onLogout={logout} />);
-    if (view === 'beneficiaries') return page(<BeneficiaryPage me={me} onLogout={logout} />);
+    if (view === 'transactions') return page(<TransactionsPage me={me} mode="details" />);
+    if (view === 'beneficiaries') return page(<BeneficiaryPage me={me} mode="details" />);
     if (view === 'cards') return page(<Cards isCustomer={isCustomer} />);
     if (isAdmin) return <AdminDashboard />;
-    if (isManager || isTeller) return page(<AccountManagementPage me={me} onLogout={logout} />);
-    if (isCustomer) return <CustomerHome userName={userName} onNavigate={setView} />;
+    if (isManager || isTeller) return page(<AccountManagementPage me={me} />);
+    if (isCustomer) return <CustomerHome userName={userName} me={me} onNavigate={setView} />;
     return <Panel>No role has been assigned to {me.email}.</Panel>;
   }
 

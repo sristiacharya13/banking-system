@@ -11,6 +11,7 @@ const icons = {
   cards: 'M3 6h18v12H3zM3 10h18',
   menu: 'M4 6h16M4 12h16M4 18h16',
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
+  logout: 'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9',
 };
 
 function Icon({ name }) {
@@ -70,7 +71,7 @@ export default function DashboardLayout({ items, view, onNavigate, userName, rol
           <span className={`${gradient} flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-bold`}>M</span>
           <span className={`text-lg font-bold ${collapsed ? 'md:hidden' : ''}`}>MyBank</span>
         </div>
-        <nav className="space-y-1">
+        <nav className="flex flex-1 flex-col space-y-1">
           {items.map((i) => (
             <button key={i.view} title={i.label} onClick={() => go(i.view)}
               className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm ${
@@ -79,6 +80,11 @@ export default function DashboardLayout({ items, view, onNavigate, userName, rol
               <span className={collapsed ? 'md:hidden' : ''}>{i.label}</span>
             </button>
           ))}
+          <button type="button" title="Logout" onClick={onSignOut}
+            className="mt-auto flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-neutral-400 hover:bg-white/5 hover:text-white">
+            <Icon name="logout" />
+            <span className={collapsed ? 'md:hidden' : ''}>Logout</span>
+          </button>
         </nav>
       </aside>
 
@@ -124,7 +130,6 @@ export default function DashboardLayout({ items, view, onNavigate, userName, rol
                   <p className="text-xs text-neutral-400">{role}</p>
                 </div>
                 {isCustomer && <button className={option} onClick={() => go('profile')}>My profile</button>}
-                <button className={option} onClick={onSignOut}>Sign out</button>
               </div>
             )}
           </div>

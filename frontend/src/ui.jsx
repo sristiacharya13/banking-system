@@ -14,6 +14,37 @@ export function Panel({ title, action, children, className = '' }) {
   );
 }
 
+export function Modal({ title, onClose, children }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e12] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <h2 className="text-lg font-semibold">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-lg leading-none text-neutral-300 hover:bg-white/10"
+          >
+            ×
+          </button>
+        </div>
+        <div className="page overflow-y-auto p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export function Badge({ status }) {
   const tones = {
     ACTIVE: 'bg-emerald-500/15 text-emerald-300',
@@ -26,6 +57,10 @@ export function Badge({ status }) {
     BLOCKED: 'bg-red-500/15 text-red-300',
     REJECTED: 'bg-red-500/15 text-red-300',
     VERIFICATION_FAILED: 'bg-red-500/15 text-red-300',
+    Saving: 'bg-violet-500/20 text-violet-300',
+    Current: 'bg-sky-500/15 text-sky-300',
+    SAVINGS: 'bg-violet-500/20 text-violet-300',
+    CURRENT: 'bg-sky-500/15 text-sky-300',
   };
   return (
     <span className={`rounded-full px-3 py-1 text-xs font-medium ${tones[status] || 'bg-white/10 text-neutral-300'}`}>

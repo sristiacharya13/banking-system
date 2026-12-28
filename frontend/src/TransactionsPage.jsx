@@ -4,12 +4,29 @@ import apiRequest from './api.js';
 const ACCOUNTS_URL = '/api/accounts';
 const TX_URL = '/api/transactions';
 
-export default function TransactionsPage({ me, onLogout }) {
+const formatDateTime = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+/** mode: 'form' = deposit/withdraw only, 'details' = history only, 'full' = both */
+export default function TransactionsPage({ me, mode = 'full' }) {
   const isStaff = me.roles?.includes('ROLE_MANAGER') || me.roles?.includes('ROLE_TELLER') || me.roles?.includes('ROLE_ADMIN');
+  const showForm = mode === 'form' || mode === 'full';
+  const showDetails = mode === 'details' || mode === 'full';
 
   const [accounts, setAccounts] = useState([]);
   const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(showDetails);
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -65,8 +82,8 @@ export default function TransactionsPage({ me, onLogout }) {
   }, []);
 
   useEffect(() => {
-    loadTransactions();
-  }, [filterAccount, filterType, filterStart, filterEnd]);
+    if (showDetails) loadTransactions();
+  }, [filterAccount, filterType, filterStart, filterEnd, showDetails]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -83,7 +100,7 @@ export default function TransactionsPage({ me, onLogout }) {
       setFormAmount('');
       setFormDesc('');
       loadAccounts();
-      loadTransactions();
+      if (showDetails) loadTransactions();
     } catch (e) {
       setActionError(e.message);
     } finally {
@@ -115,109 +132,120 @@ export default function TransactionsPage({ me, onLogout }) {
     window.open(`${TX_URL}/export/${format}?${params.toString()}`, '_blank');
   }
 
-  if (loading && transactions.length === 0) {
+  if (showDetails && loading && transactions.length === 0) {
     return (
       <main>
-        <h1>Transactions</h1>
+        {mode === 'full' && <h1>Transactions</h1>}
         <p>Loading...</p>
-        <button onClick={onLogout}>Logout</button>
       </main>
     );
   }
 
   return (
     <main>
-      <h1>Transactions</h1>
-      <p>Logged in as {me.email}</p>
-      <button onClick={onLogout}>Logout</button>
+      {mode === 'full' && <h1>Transactions</h1>}
 
       {success && <p style={{ color: 'green' }}>{success}</p>}
       {actionError && <p style={{ color: 'crimson' }}>{actionError}</p>}
       {error && <p style={{ color: 'crimson' }}>{error}</p>}
 
-      <section style={{ marginTop: '1.5rem' }}>
-        <h2>Deposit / Withdraw</h2>
-        <form onSubmit={handleSubmit} noValidate style={{ maxWidth: '28rem', textAlign: 'left', margin: '1rem auto' }}>
-          <label style={{ display: 'block', marginBottom: '0.25rem' }}>Type</label>
-          <select value={formType} onChange={(e) => setFormType(e.target.value)} style={{ padding: '0.4rem', marginBottom: '0.5rem' }}>
-            <option value="DEPOSIT">Deposit</option>
-            <option value="WITHDRAWAL">Withdrawal</option>
-          </select>
-          <label style={{ display: 'block', marginBottom: '0.25rem' }}>Account</label>
-          <select value={formAccount} onChange={(e) => setFormAccount(e.target.value)} required style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }}>
-            <option value="">Select account</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>{a.accountNumber} ({a.status}) - {a.balance}</option>
-            ))}
-          </select>
-          <label style={{ display: 'block', marginBottom: '0.25rem' }}>Amount</label>
-          <input type="number" step="0.01" min="0" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} required style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-          <label style={{ display: 'block', marginBottom: '0.25rem' }}>Description</label>
-          <input value={formDesc} onChange={(e) => setFormDesc(e.target.value)} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
-          <button type="submit" disabled={submitting} style={{ padding: '0.4rem 0.8rem' }}>
-            {submitting ? 'Processing...' : (formType === 'DEPOSIT' ? 'Deposit' : 'Withdraw')}
-          </button>
-        </form>
-      </section>
-
-      <section style={{ marginTop: '1.5rem' }}>
-        <h2>Transaction History</h2>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem', alignItems: 'center' }}>
-          <select value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)} style={{ padding: '0.4rem' }}>
-            <option value="">All accounts</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.accountNumber}</option>)}
-          </select>
-          <select value={filterType} onChange={(e) => setFilterType(e.target.value)} style={{ padding: '0.4rem' }}>
-            <option value="">All types</option>
-            <option value="DEPOSIT">Deposit (Credit)</option>
-            <option value="WITHDRAWAL">Withdrawal (Debit)</option>
-          </select>
-          <input type="date" value={filterStart} onChange={(e) => setFilterStart(e.target.value)} style={{ padding: '0.4rem' }} />
-          <input type="date" value={filterEnd} onChange={(e) => setFilterEnd(e.target.value)} style={{ padding: '0.4rem' }} />
-          <input placeholder="Search" value={filterSearch} onChange={(e) => setFilterSearch(e.target.value)} style={{ padding: '0.4rem' }} />
-          <button onClick={loadTransactions} style={{ padding: '0.4rem 0.8rem' }}>Search</button>
-          <button onClick={() => downloadExport('pdf')} style={{ padding: '0.4rem 0.8rem' }}>Export PDF</button>
-          <button onClick={() => downloadExport('excel')} style={{ padding: '0.4rem 0.8rem' }}>Export Excel</button>
-        </div>
-
-        {transactions.length === 0 ? (
-          <p>No transactions found.</p>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left' }}>Txn #</th>
-                <th style={{ textAlign: 'left' }}>Type</th>
-                <th style={{ textAlign: 'left' }}>Account</th>
-                <th style={{ textAlign: 'left' }}>Amount</th>
-                <th style={{ textAlign: 'left' }}>Balance After</th>
-                <th style={{ textAlign: 'left' }}>Date</th>
-                <th style={{ textAlign: 'left' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {transactions.map((t) => (
-                <tr key={t.id} style={{ borderBottom: '1px solid #eee' }}>
-                  <td style={{ padding: '0.5rem 0' }}>{t.transactionNumber}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{t.type}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{t.accountNumber}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{t.amount}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{t.balanceAfter}</td>
-                  <td style={{ padding: '0.5rem 0' }}>{t.createdAt}</td>
-                  <td style={{ padding: '0.5rem 0' }}>
-                    <button onClick={() => openDetail(t.id)} style={{ marginRight: '0.3rem' }}>Detail</button>
-                    <button onClick={() => downloadReceipt(t.id)}>Receipt</button>
-                  </td>
-                </tr>
+      {showForm && (
+        <section style={{ marginTop: mode === 'form' ? 0 : '1.5rem' }}>
+          {mode !== 'form' && <h2>Deposit / Withdraw</h2>}
+          <form onSubmit={handleSubmit} noValidate style={{ maxWidth: '28rem', textAlign: 'left', margin: '1rem auto' }}>
+            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Type</label>
+            <select value={formType} onChange={(e) => setFormType(e.target.value)} style={{ padding: '0.4rem', marginBottom: '0.5rem' }}>
+              <option value="DEPOSIT">Deposit</option>
+              <option value="WITHDRAWAL">Withdrawal</option>
+            </select>
+            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Account</label>
+            <select value={formAccount} onChange={(e) => setFormAccount(e.target.value)} required style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }}>
+              <option value="">Select account</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>{a.accountNumber} ({a.status}) - {a.balance}</option>
               ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+            </select>
+            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Amount</label>
+            <input type="number" step="0.01" min="0" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} required style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
+            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Description</label>
+            <input value={formDesc} onChange={(e) => setFormDesc(e.target.value)} style={{ padding: '0.4rem', marginBottom: '0.5rem', width: '100%' }} />
+            <button type="submit" disabled={submitting} style={{ padding: '0.4rem 0.8rem' }}>
+              {submitting ? 'Processing...' : (formType === 'DEPOSIT' ? 'Deposit' : 'Withdraw')}
+            </button>
+          </form>
+        </section>
+      )}
+
+      {showDetails && (
+        <section style={{ marginTop: showForm ? '1.5rem' : 0 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <h2 style={{ margin: 0 }}>Transaction History</h2>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <input
+                placeholder="Search"
+                value={filterSearch}
+                onChange={(e) => setFilterSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && loadTransactions()}
+                style={{ padding: '0.4rem' }}
+              />
+              <button onClick={loadTransactions} style={{ padding: '0.4rem 0.8rem' }}>Search</button>
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem', alignItems: 'center' }}>
+            <select value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)} style={{ padding: '0.4rem' }}>
+              <option value="">All accounts</option>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.accountNumber}</option>)}
+            </select>
+            <select value={filterType} onChange={(e) => setFilterType(e.target.value)} style={{ padding: '0.4rem' }}>
+              <option value="">All types</option>
+              <option value="DEPOSIT">Deposit (Credit)</option>
+              <option value="WITHDRAWAL">Withdrawal (Debit)</option>
+            </select>
+            <input type="date" value={filterStart} onChange={(e) => setFilterStart(e.target.value)} style={{ padding: '0.4rem' }} />
+            <input type="date" value={filterEnd} onChange={(e) => setFilterEnd(e.target.value)} style={{ padding: '0.4rem' }} />
+            <button onClick={() => downloadExport('pdf')} style={{ padding: '0.4rem 0.8rem' }}>Export PDF</button>
+            <button onClick={() => downloadExport('excel')} style={{ padding: '0.4rem 0.8rem' }}>Export Excel</button>
+          </div>
+
+          {transactions.length === 0 ? (
+            <p>No transactions found.</p>
+          ) : (
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left' }}>Txn #</th>
+                  <th style={{ textAlign: 'left' }}>Type</th>
+                  <th style={{ textAlign: 'left' }}>Account</th>
+                  <th style={{ textAlign: 'left' }}>Amount</th>
+                  <th style={{ textAlign: 'left' }}>Balance After</th>
+                  <th style={{ textAlign: 'left' }}>Date</th>
+                  <th style={{ textAlign: 'left' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transactions.map((t) => (
+                  <tr key={t.id} style={{ borderBottom: '1px solid #eee' }}>
+                    <td style={{ padding: '0.5rem 0' }}>{t.transactionNumber}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{t.type}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{t.accountNumber}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{t.amount}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{t.balanceAfter}</td>
+                    <td style={{ padding: '0.5rem 0' }}>{formatDateTime(t.createdAt)}</td>
+                    <td style={{ padding: '0.5rem 0' }}>
+                      <button onClick={() => openDetail(t.id)} style={{ marginRight: '0.3rem' }}>Detail</button>
+                      <button onClick={() => downloadReceipt(t.id)}>Receipt</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       {detail && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ background: 'white', padding: '1.5rem', borderRadius: '8px', maxWidth: '28rem', width: '90%' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 }}>
+          <div style={{ background: 'white', color: 'black', padding: '1.5rem', borderRadius: '8px', maxWidth: '28rem', width: '90%' }}>
             <h2>Transaction Detail</h2>
             <p><strong>Txn #:</strong> {detail.transactionNumber}</p>
             <p><strong>Type:</strong> {detail.type}</p>
@@ -225,7 +253,7 @@ export default function TransactionsPage({ me, onLogout }) {
             <p><strong>Amount:</strong> {detail.amount}</p>
             <p><strong>Balance After:</strong> {detail.balanceAfter}</p>
             <p><strong>Description:</strong> {detail.description || '-'}</p>
-            <p><strong>Date:</strong> {detail.createdAt}</p>
+            <p><strong>Date:</strong> {formatDateTime(detail.createdAt)}</p>
             <p><strong>Created By:</strong> {detail.createdBy || '-'}</p>
             <div style={{ marginTop: '1rem' }}>
               <button onClick={() => downloadReceipt(detail.id)} style={{ marginRight: '0.5rem' }}>Download Receipt</button>

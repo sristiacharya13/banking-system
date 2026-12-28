@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
+import { Panel, gradient } from './ui.jsx';
 
 const emptyForm = { fullName: '', phoneNumber: '', dateOfBirth: '', address: '' };
+const field = 'w-full rounded-xl border border-white/10 bg-neutral-900 px-4 py-3 text-sm outline-none focus:border-purple-500/50';
 
 function toForm(profile) {
   return {
@@ -25,15 +27,15 @@ function validate(form) {
 
 function Field({ label, error, children }) {
   return (
-    <label style={{ display: 'block', marginBottom: '0.75rem', textAlign: 'left' }}>
-      {label}
-      <div style={{ marginTop: '0.25rem' }}>{children}</div>
-      {error && <span style={{ color: 'crimson', fontSize: '0.85em' }}>{error}</span>}
+    <label className="block">
+      <span className="mb-1.5 block text-sm text-neutral-400">{label}</span>
+      {children}
+      {error && <span className="mt-1 block text-sm text-red-400">{error}</span>}
     </label>
   );
 }
 
-export default function CustomerProfilePage({ me, onLogout }) {
+export default function CustomerProfilePage() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -41,17 +43,9 @@ export default function CustomerProfilePage({ me, onLogout }) {
   const [success, setSuccess] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [fieldErrors, setFieldErrors] = useState({});
-const [editing, setEditing] = useState(false);
-const [saving, setSaving] = useState(false);
-const [reloadKey, setReloadKey] = useState(0);
-
-const [accounts, setAccounts] = useState([]);
-const [accountsLoading, setAccountsLoading] = useState(false);
-const [accountsError, setAccountsError] = useState(null);
-const [applying, setApplying] = useState(false);
-const [applyForm, setApplyForm] = useState({ accountType: 'SAVINGS', initialDeposit: '' });
-const [applyError, setApplyError] = useState(null);
-const [applySuccess, setApplySuccess] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,6 +63,7 @@ const [applySuccess, setApplySuccess] = useState(null);
         if (e.status === 404) {
           setProfile(null);
           setForm(emptyForm);
+          setEditing(true);
         } else {
           setLoadError(e.message);
         }
@@ -81,29 +76,6 @@ const [applySuccess, setApplySuccess] = useState(null);
       cancelled = true;
     };
   }, [reloadKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadAccounts() {
-      if (!profile) return;
-      setAccountsLoading(true);
-      setAccountsError(null);
-      try {
-        const data = await apiRequest('/api/accounts/me');
-        if (cancelled) return;
-        setAccounts(Array.isArray(data) ? data : []);
-      } catch (e) {
-        if (cancelled) return;
-        setAccountsError(e.message);
-      } finally {
-        if (!cancelled) setAccountsLoading(false);
-      }
-    }
-    loadAccounts();
-    return () => {
-      cancelled = true;
-    };
-  }, [profile]);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -130,40 +102,10 @@ const [applySuccess, setApplySuccess] = useState(null);
       setForm(toForm(saved));
       setEditing(false);
       setSuccess(isCreate ? 'Profile created successfully.' : 'Profile updated successfully.');
-    } catch (e) {
-      setActionError(e.message);
+    } catch (err) {
+      setActionError(err.message);
     } finally {
       setSaving(false);
-    }
-  }
-
-  function validateApply(f) {
-    const errors = {};
-    if (!f.initialDeposit.trim()) errors.initialDeposit = 'Initial deposit is required';
-    else if (isNaN(Number(f.initialDeposit)) || Number(f.initialDeposit) <= 0) errors.initialDeposit = 'Enter a valid positive amount';
-    return errors;
-  }
-
-  async function handleApply(e) {
-    e.preventDefault();
-    const errors = validateApply(applyForm);
-    setApplyError(errors.initialDeposit || null);
-    if (errors.initialDeposit) return;
-    setApplying(true);
-    setApplyError(null);
-    setApplySuccess(null);
-    try {
-      const saved = await apiRequest('/api/accounts/apply', {
-        method: 'POST',
-        body: JSON.stringify({ accountType: applyForm.accountType, initialDeposit: Number(applyForm.initialDeposit) }),
-      });
-      setAccounts((prev) => [saved, ...prev]);
-      setApplyForm({ accountType: 'SAVINGS', initialDeposit: '' });
-      setApplySuccess('Account application submitted successfully.');
-    } catch (e) {
-      setApplyError(e.message);
-    } finally {
-      setApplying(false);
     }
   }
 
@@ -184,20 +126,19 @@ const [applySuccess, setApplySuccess] = useState(null);
 
   if (loading) {
     return (
-      <main>
-        <h1>Customer Profile</h1>
-        <p>Loading...</p>
-        <button onClick={onLogout}>Logout</button>
-      </main>
+      <Panel className="max-w-xl" title="Profile">
+        <p className="text-sm text-neutral-400">Loading...</p>
+      </Panel>
     );
   }
 
   if (loadError) {
     return (
-      <main>
-        <h1>Customer Profile</h1>
-        <p style={{ color: 'crimson' }}>{loadError}</p>
+      <Panel className="max-w-xl" title="Profile">
+        <p className="mb-4 text-sm text-red-400">{loadError}</p>
         <button
+          type="button"
+          className={`${gradient} rounded-xl px-5 py-2.5 text-sm font-medium`}
           onClick={() => {
             setLoadError(null);
             setReloadKey((k) => k + 1);
@@ -205,117 +146,103 @@ const [applySuccess, setApplySuccess] = useState(null);
         >
           Retry
         </button>
-        <button onClick={onLogout}>Logout</button>
-      </main>
+      </Panel>
     );
   }
 
   const showForm = profile === null || editing;
+  const secondary = 'rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm hover:bg-white/10';
 
   return (
-    <main>
-      <h1>Customer Profile</h1>
-      <p>Logged in as {me.email}</p>
-      <button onClick={onLogout}>Logout</button>
-
-      {success && <p style={{ color: 'green' }}>{success}</p>}
+    <Panel
+      className="max-w-xl"
+      title={profile === null ? 'Create your profile' : editing ? 'Edit profile' : 'Profile'}
+      action={
+        profile && !editing ? (
+          <button type="button" className={secondary} onClick={startEdit}>
+            Edit
+          </button>
+        ) : null
+      }
+    >
+      {success && <p className="mb-4 text-sm text-emerald-300">{success}</p>}
 
       {showForm ? (
-        <form onSubmit={handleSubmit} noValidate style={{ maxWidth: '28rem', textAlign: 'left', margin: '1rem auto' }}>
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <Field label="Full name" error={fieldErrors.fullName}>
-            <input name="fullName" value={form.fullName} onChange={handleChange} style={{ width: '100%', padding: '0.4rem' }} />
+            <input
+              className={field}
+              name="fullName"
+              autoComplete="name"
+              placeholder="Your full name"
+              value={form.fullName}
+              onChange={handleChange}
+            />
           </Field>
           <Field label="Phone number" error={fieldErrors.phoneNumber}>
-            <input name="phoneNumber" value={form.phoneNumber} onChange={handleChange} style={{ width: '100%', padding: '0.4rem' }} />
+            <input
+              className={field}
+              name="phoneNumber"
+              type="tel"
+              autoComplete="tel"
+              placeholder="10-digit mobile number"
+              value={form.phoneNumber}
+              onChange={handleChange}
+            />
           </Field>
           <Field label="Date of birth" error={fieldErrors.dateOfBirth}>
-            <input type="date" name="dateOfBirth" value={form.dateOfBirth} onChange={handleChange} style={{ padding: '0.4rem' }} />
+            <input
+              className={field}
+              type="date"
+              name="dateOfBirth"
+              value={form.dateOfBirth}
+              onChange={handleChange}
+            />
           </Field>
           <Field label="Address" error={fieldErrors.address}>
-            <textarea name="address" value={form.address} onChange={handleChange} rows={3} style={{ width: '100%', padding: '0.4rem' }} />
+            <textarea
+              className={`${field} min-h-[6rem] resize-y`}
+              name="address"
+              autoComplete="street-address"
+              placeholder="Residential address"
+              rows={3}
+              value={form.address}
+              onChange={handleChange}
+            />
           </Field>
 
-          {actionError && <p style={{ color: 'crimson' }}>{actionError}</p>}
+          {actionError && <p className="text-sm text-red-400">{actionError}</p>}
 
-          <button type="submit" disabled={saving}>
-            {saving ? 'Saving...' : profile === null ? 'Create Profile' : 'Save Changes'}
-          </button>
-          {profile !== null && editing && (
-            <button type="button" onClick={cancelEdit} style={{ marginLeft: '0.5rem' }}>
-              Cancel
+          <div className="flex flex-wrap gap-3 pt-1">
+            <button
+              type="submit"
+              disabled={saving}
+              className={`${gradient} rounded-xl px-5 py-2.5 text-sm font-medium disabled:opacity-50`}
+            >
+              {saving ? 'Saving...' : profile === null ? 'Create profile' : 'Save changes'}
             </button>
-          )}
+            {profile !== null && editing && (
+              <button type="button" className={secondary} onClick={cancelEdit}>
+                Cancel
+              </button>
+            )}
+          </div>
         </form>
       ) : (
-        <div style={{ maxWidth: '28rem', textAlign: 'left', margin: '1rem auto' }}>
-          <h2>Profile Details</h2>
-          <p><strong>Full name:</strong> {profile.fullName}</p>
-          <p><strong>Phone number:</strong> {profile.phoneNumber}</p>
-          <p><strong>Date of birth:</strong> {profile.dateOfBirth}</p>
-          <p><strong>Address:</strong> {profile.address}</p>
-          <button onClick={startEdit}>Edit</button>
-        </div>
+        <dl className="grid gap-4 sm:grid-cols-2">
+          {[
+            ['Full name', profile.fullName],
+            ['Phone number', profile.phoneNumber],
+            ['Date of birth', profile.dateOfBirth],
+            ['Address', profile.address],
+          ].map(([label, value]) => (
+            <div key={label} className={label === 'Address' ? 'sm:col-span-2' : ''}>
+              <dt className="text-xs uppercase tracking-wide text-neutral-500">{label}</dt>
+              <dd className="mt-1 text-sm text-neutral-100">{value || '—'}</dd>
+            </div>
+          ))}
+        </dl>
       )}
-
-      {profile && (
-        <section style={{ maxWidth: '28rem', textAlign: 'left', margin: '1rem auto' }}>
-          <h2>My Accounts</h2>
-          {accountsLoading && <p>Loading accounts...</p>}
-          {accountsError && <p style={{ color: 'crimson' }}>{accountsError}</p>}
-          {!accountsLoading && accounts.length === 0 && <p>No accounts yet. Apply for one below.</p>}
-          {!accountsLoading && accounts.length > 0 && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '1rem' }}>
-              <thead>
-                <tr>
-                  <th style={{ textAlign: 'left' }}>Account Number</th>
-                  <th style={{ textAlign: 'left' }}>Type</th>
-                  <th style={{ textAlign: 'left' }}>Balance</th>
-                  <th style={{ textAlign: 'left' }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((a) => (
-                  <tr key={a.id} style={{ borderBottom: '1px solid #eee' }}>
-                    <td style={{ padding: '0.5rem 0' }}>{a.accountNumber}</td>
-                    <td style={{ padding: '0.5rem 0' }}>{a.accountType}</td>
-                    <td style={{ padding: '0.5rem 0' }}>{a.balance}</td>
-                    <td style={{ padding: '0.5rem 0' }}>{a.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          <h3 style={{ marginTop: '1.5rem' }}>Apply for a New Account</h3>
-          <form onSubmit={handleApply} noValidate style={{ marginBottom: '1rem' }}>
-            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Account type</label>
-            <select
-              name="accountType"
-              value={applyForm.accountType}
-              onChange={(e) => setApplyForm({ ...applyForm, accountType: e.target.value })}
-              style={{ padding: '0.4rem', marginRight: '0.5rem' }}
-            >
-              <option value="SAVINGS">Savings</option>
-              <option value="CURRENT">Current</option>
-            </select>
-            <label style={{ display: 'block', marginTop: '0.5rem', marginBottom: '0.25rem' }}>Initial deposit</label>
-            <input
-              name="initialDeposit"
-              type="number"
-              step="0.01"
-              min="0"
-              value={applyForm.initialDeposit}
-              onChange={(e) => setApplyForm({ ...applyForm, initialDeposit: e.target.value })}
-              style={{ padding: '0.4rem', marginRight: '0.5rem' }}
-            />
-            {applyError && <span style={{ color: 'crimson', marginLeft: '0.5rem' }}>{applyError}</span>}
-            <button type="submit" disabled={applying} style={{ marginTop: '0.5rem', padding: '0.4rem 0.8rem' }}>
-              {applying ? 'Applying...' : 'Apply'}
-            </button>
-            {applySuccess && <p style={{ color: 'green', marginTop: '0.5rem' }}>{applySuccess}</p>}
-          </form>
-        </section>
-      )}
-    </main>
+    </Panel>
   );
 }

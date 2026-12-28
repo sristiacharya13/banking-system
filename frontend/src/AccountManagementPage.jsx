@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
 
-export default function AccountManagementPage({ me, onLogout }) {
+export default function AccountManagementPage({ me }) {
   const [pending, setPending] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +55,6 @@ export default function AccountManagementPage({ me, onLogout }) {
       <main>
         <h1>Account Management</h1>
         <p>Loading...</p>
-        <button onClick={onLogout}>Logout</button>
       </main>
     );
   }
@@ -66,7 +65,6 @@ export default function AccountManagementPage({ me, onLogout }) {
         <h1>Account Management</h1>
         <p style={{ color: 'crimson' }}>{error}</p>
         <button onClick={load}>Retry</button>
-        <button onClick={onLogout}>Logout</button>
       </main>
     );
   }
@@ -74,8 +72,6 @@ export default function AccountManagementPage({ me, onLogout }) {
   return (
     <main>
       <h1>Account Management</h1>
-      <p>Logged in as {me.email} ({me.roles.join(', ')})</p>
-      <button onClick={onLogout}>Logout</button>
 
       {success && <p style={{ color: 'green' }}>{success}</p>}
       {actionError && <p style={{ color: 'crimson' }}>{actionError}</p>}
