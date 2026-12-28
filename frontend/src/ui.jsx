@@ -61,6 +61,8 @@ export function Badge({ status }) {
     Current: 'bg-sky-500/15 text-sky-300',
     SAVINGS: 'bg-violet-500/20 text-violet-300',
     CURRENT: 'bg-sky-500/15 text-sky-300',
+    COMPLETED: 'bg-emerald-500/15 text-emerald-300',
+    FAILED: 'bg-red-500/15 text-red-300',
   };
   return (
     <span className={`rounded-full px-3 py-1 text-xs font-medium ${tones[status] || 'bg-white/10 text-neutral-300'}`}>

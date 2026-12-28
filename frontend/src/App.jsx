@@ -8,7 +8,8 @@ import SignInPage from './SignInPage.jsx';
 import DashboardLayout from './DashboardLayout.jsx';
 import CustomerHome from './CustomerHome.jsx';
 import { Panel, Badge, gradient } from './ui.jsx';
-import TransferPage from './TransferPage.jsx';
+//import TransferPage from './TransferPage.jsx';
+import TransferPage from './Transfers.jsx';
 
 const csrfToken = () => document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
 
