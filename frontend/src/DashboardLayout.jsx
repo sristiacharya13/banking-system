@@ -68,8 +68,8 @@ export default function DashboardLayout({ items, view, onNavigate, userName, rol
       <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/10 bg-[#0e0e12] p-3 transition-all md:translate-x-0 ${
         drawer ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'w-60 md:w-20' : 'w-60'}`}>
         <div className="mb-6 flex h-12 items-center gap-3 px-2">
-          <span className={`${gradient} flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-bold`}>M</span>
-          <span className={`text-lg font-bold ${collapsed ? 'md:hidden' : ''}`}>MyBank</span>
+          <span className={`${gradient} flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-bold`}>C</span>
+          <span className={`text-lg font-bold ${collapsed ? 'md:hidden' : ''}`}>Credora</span>
         </div>
         <nav className="flex flex-1 flex-col space-y-1">
           {items.map((i) => (

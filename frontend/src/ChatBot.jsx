@@ -9,9 +9,10 @@ export default function ChatBot({ onDone }) {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState([
-    { from: 'bot', text: 'Hello! Ask me about your cards, beneficiaries, balance or transactions.' },
+    { from: 'bot', text: 'Ask me about your cards, beneficiaries, balance or transactions.' },
   ]);
   const end = useRef(null);
+  const greeted=useRef(false);
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth' });
@@ -34,7 +35,14 @@ export default function ChatBot({ onDone }) {
         method: 'POST',
         body: JSON.stringify({ question }),
       });
-      add('bot', data.answer, data.actions || []);
+      //add('bot', data.answer, data.actions || []);
+      let text=data.answer;
+      if(greeted.current){
+        text=text.replace(/^Hi [^\n]*,\n\n/, '');
+      } else if(text.startsWith('Hi')){
+        greeted.current=true;
+      }
+      add('bot',text,data.actions || []);
     } catch (e) {
       add('bot', e.message);
     }

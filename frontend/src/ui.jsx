@@ -77,7 +77,7 @@ export function BankCard({ number, name, expiry }) {
       <div className="bank-card relative mx-auto flex aspect-[1.6] w-full max-w-sm flex-col justify-between overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br from-[#1a1a22] via-[#2a1248] to-[#c026d3] p-6 text-white shadow-2xl shadow-purple-900/50">
         <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full border-[24px] border-white/10" />
         <div className="flex justify-between text-sm font-semibold tracking-widest">
-          <span>MYBANK</span><span>DEBIT</span>
+          <span>Credora</span><span>DEBIT</span>
         </div>
         <div className="h-8 w-11 rounded-md bg-gradient-to-br from-amber-200 to-amber-500" />
         <span className="font-mono text-lg tracking-widest">{number}</span>
