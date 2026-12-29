@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import apiRequest from './api.js';
-import Assistant from './Assistant.jsx';
+//import Assistant from './Assistant.jsx';
 import { Modal, gradient } from './ui.jsx';
 
 const B_URL = '/api/beneficiaries';
@@ -179,7 +179,7 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
       {mode === 'full' && <h1>Beneficiaries</h1>}
       {!editing && notice}
       
-      {isCustomer && (
+      {/* {isCustomer && (
         <Assistant
           onDone={() => {
             if (showDetails) {
@@ -187,7 +187,7 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
             }
           }}
         />
-      )}
+      )} */}
 
       {showForm && (
         <section>

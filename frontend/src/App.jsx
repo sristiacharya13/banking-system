@@ -10,6 +10,7 @@ import CustomerHome from './CustomerHome.jsx';
 import { Panel, Badge, gradient } from './ui.jsx';
 //import TransferPage from './TransferPage.jsx';
 import TransferPage from './Transfers.jsx';
+import ChatBot from './ChatBot.jsx';
 
 const csrfToken = () => document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
 
@@ -17,6 +18,7 @@ export default function App() {
   const [me, setMe] = useState(undefined);
   const denied = window.location.search.includes('error');
   const [view, setView] = useState('home');
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     fetch('/api/me')
@@ -70,7 +72,8 @@ export default function App() {
   return (
     <DashboardLayout items={items} view={view} onNavigate={setView}
       userName={userName} role={role} onSignOut={logout}>
-      {content()}
+      <div key={refresh}>{content()}</div>
+      {isCustomer && <ChatBot onDone={() => setRefresh((n) => n + 1)} />}
     </DashboardLayout>
   );
 }
