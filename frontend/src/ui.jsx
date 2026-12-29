@@ -39,7 +39,7 @@ export function Modal({ title, onClose, children }) {
             ×
           </button>
         </div>
-        <div className="page overflow-y-auto p-5">{children}</div>
+        <div className="page overflow-y-auto no-scrollbar p-5">{children}</div>
       </div>
     </div>
   );

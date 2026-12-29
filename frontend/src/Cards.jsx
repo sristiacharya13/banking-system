@@ -165,7 +165,7 @@ function CardDetails({ card: c, userName, send, message, onClose }) {
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
       <div role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#0e0e12] p-6">
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto no-scrollbar rounded-2xl border border-white/10 bg-[#0e0e12] p-6">
         <div className="mb-5 flex items-center justify-between">
           <Badge status={c.status} />
           <button aria-label="Close" onClick={onClose}>✕</button>
