@@ -62,7 +62,8 @@ export default function App() {
     if (view === 'transfer' && isCustomer) return <TransferPage />;
     if (view === 'transactions') return page(<TransactionsPage me={me} mode="details" />);
     if (view === 'beneficiaries') return page(<BeneficiaryPage me={me} mode="details" />);
-    if (view === 'cards') return page(<Cards isCustomer={isCustomer} />);
+    //if (view === 'cards') return page(<Cards isCustomer={isCustomer} />);
+    if (view === 'cards') return <Cards isCustomer={isCustomer} userName={userName} />;
     if (isAdmin) return <AdminDashboard />;
     if (isManager || isTeller) return page(<AccountManagementPage me={me} />);
     if (isCustomer) return <CustomerHome userName={userName} me={me} onNavigate={setView} />;

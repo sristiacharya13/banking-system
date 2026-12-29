@@ -66,15 +66,16 @@ export function Badge({ status }) {
   };
   return (
     <span className={`rounded-full px-3 py-1 text-xs font-medium ${tones[status] || 'bg-white/10 text-neutral-300'}`}>
+    <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-current" />
       {status?.replaceAll('_', ' ')}
     </span>
   );
 }
 
-export function BankCard({ number, name, expiry }) {
+export function BankCard({ number, name, expiry, float=true }) {
   return (
     <div className="[perspective:1000px]">
-      <div className="bank-card relative mx-auto flex aspect-[1.6] w-full max-w-sm flex-col justify-between overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br from-[#1a1a22] via-[#2a1248] to-[#c026d3] p-6 text-white shadow-2xl shadow-purple-900/50">
+        <div className={`${float ? 'bank-card ' : ''}relative mx-auto flex aspect-[1.6] w-full max-w-sm flex-col justify-between overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br from-[#1a1a22] via-[#2a1248] to-[#c026d3] p-6 text-white shadow-2xl shadow-purple-900/50`}>
         <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full border-[24px] border-white/10" />
         <div className="flex justify-between text-sm font-semibold tracking-widest">
           <span>Credora</span><span>DEBIT</span>
