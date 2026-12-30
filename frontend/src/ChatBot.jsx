@@ -16,6 +16,16 @@ function HashChatIcon() {
   );
 }
 
+function PaperPlaneIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m22 2-7 20-4-9-9-4Z" />
+      <path d="M22 2 11 13" />
+    </svg>
+  );
+}
+
 export default function ChatBot({ onDone }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -87,7 +97,7 @@ export default function ChatBot({ onDone }) {
             <button aria-label="Close chat" onClick={() => setOpen(false)}>✕</button>
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
+          <div className="flex-1 space-y-3 overflow-y-auto no-scrollbar p-4 text-sm">
             {messages.map((m, i) => (
               <div key={i} className={m.from === 'user' ? 'text-right' : ''}>
                 <p className={`inline-block max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-2 text-left ${
@@ -110,7 +120,7 @@ export default function ChatBot({ onDone }) {
             <div ref={end} />
           </div>
 
-          <div className="flex gap-2 overflow-x-auto px-3 pb-2">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pb-2">
             {suggestions.map((s) => (
               <button key={s} disabled={busy} onClick={() => ask(s)}
                 className="whitespace-nowrap rounded-full bg-white/5 px-3 py-1.5 text-xs hover:bg-white/10">
@@ -124,8 +134,9 @@ export default function ChatBot({ onDone }) {
             <input autoFocus value={input} maxLength={300} placeholder="Type your question"
               onChange={(e) => setInput(e.target.value)}
               className="min-w-0 flex-1 rounded-xl border border-white/10 bg-neutral-900 px-3 py-2 text-sm" />
-            <button disabled={busy} className={`${gradient} rounded-xl px-4 text-sm disabled:opacity-50`}>
-              Send
+            <button type="submit" disabled={busy} aria-label="Send message"
+              className={`${gradient} flex items-center justify-center rounded-xl px-3.5 py-2 text-white disabled:opacity-50`}>
+              <PaperPlaneIcon />
             </button>
           </form>
         </div>
