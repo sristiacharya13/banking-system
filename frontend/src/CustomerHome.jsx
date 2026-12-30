@@ -104,7 +104,13 @@ export default function CustomerHome({ userName, me, onNavigate }) {
   }
 
   const card = cards.find((c) => ['ACTIVE', 'FROZEN'].includes(c.status));
-  const total = accounts.reduce((s, a) => s + Number(a.balance || 0), 0);
+  //const total = accounts.reduce((s, a) => s + Number(a.balance || 0), 0);
+    // rejected and closed accounts are hidden
+  const shownAccounts = accounts.filter((a) => !['REJECTED', 'CLOSED'].includes(a.status));
+  // only approved accounts count towards the balance
+  const total = shownAccounts
+    .filter((a) => ['ACTIVE', 'FROZEN'].includes(a.status))
+    .reduce((s, a) => s + Number(a.balance || 0), 0);
   const months = lastSixMonths(transactions);
   const current = months[5];
   const field = 'w-full rounded-xl border border-white/10 bg-neutral-900 px-3 py-2 text-sm';
@@ -132,7 +138,7 @@ export default function CustomerHome({ userName, me, onNavigate }) {
           ))}
         </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        {/* <div className="mt-6 grid gap-4 sm:grid-cols-2">
           {accounts.map((a) => {
             const type = a.accountType || a.type;
             const typeLabel = type === 'CURRENT' ? 'Current' : type === 'SAVINGS' ? 'Saving' : type;
@@ -141,6 +147,21 @@ export default function CustomerHome({ userName, me, onNavigate }) {
                 <div className="flex justify-between text-sm text-neutral-400">
                   <span>•••• {a.accountNumber.slice(-4)}</span>
                   <Badge status={typeLabel} />
+                </div>
+                <p className="mt-3 text-2xl font-semibold">{money.format(a.balance || 0)}</p>
+              </Panel>
+            );
+          })}
+        </div> */}
+                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          {shownAccounts.map((a) => {
+            const type = a.accountType || a.type;
+            const typeLabel = type === 'CURRENT' ? 'Current' : type === 'SAVINGS' ? 'Savings' : type;
+            return (
+              <Panel key={a.id}>
+                <div className="flex justify-between text-sm text-neutral-400">
+                  <span>{typeLabel} •••• {a.accountNumber.slice(-4)}</span>
+                  {a.status !== 'ACTIVE' && <Badge status={a.status} />}
                 </div>
                 <p className="mt-3 text-2xl font-semibold">{money.format(a.balance || 0)}</p>
               </Panel>
