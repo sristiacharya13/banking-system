@@ -78,12 +78,12 @@ export default function ChatBot({ onDone }) {
   }
 
   return (
-    <div className="fixed bottom-5 left-5 z-50 flex flex-col items-start gap-3 md:left-24"
+    <div className="fixed bottom-24 left-5 z-50 flex flex-col items-start gap-3 md:left-24"
       onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       {open && (
-        <div className="flex h-[32rem] max-h-[75vh] w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e12] text-neutral-100 shadow-2xl sm:w-96">
+        <div className="flex h-[32rem] max-h-[calc(100vh-13rem)] w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e12] text-neutral-100 shadow-2xl sm:w-96">
           <div className={`${gradient} flex items-center justify-between px-4 py-3`}>
-            <span className="font-semibold">Banking assistant</span>
+            <span className="font-semibold">Credora Assistant</span>
             <button aria-label="Close chat" onClick={() => setOpen(false)}>✕</button>
           </div>
 
@@ -132,7 +132,7 @@ export default function ChatBot({ onDone }) {
       )}
 
       <button aria-label="Open banking assistant" onClick={() => setOpen(!open)}
-        className="flex h-14 w-14 items-center justify-center rounded-full border border-purple-400/50 bg-[#15151b] shadow-lg shadow-purple-900/40 transition hover:scale-110">
+        className={`${open ? '' : 'chat-pop '}flex h-16 w-16 items-center justify-center rounded-full border border-purple-400/50 bg-[#15151b] shadow-lg shadow-purple-900/50 transition hover:scale-110`}>
         <HashChatIcon />
       </button>
     </div>
