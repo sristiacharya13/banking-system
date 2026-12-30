@@ -44,8 +44,7 @@ function lastSixMonths(transactions) {
 
 const OVERLAYS = {
   transactions: { title: 'Deposit / Withdraw' },
-  beneficiaries: { title: 'Beneficiaries' },
-  cards: { title: 'Manage Cards' },
+  beneficiaries: { title: 'Add Beneficiary' },
 };
 
 export default function CustomerHome({ userName, me, onNavigate }) {
@@ -116,10 +115,8 @@ export default function CustomerHome({ userName, me, onNavigate }) {
   const field = 'w-full rounded-xl border border-white/10 bg-neutral-900 px-3 py-2 text-sm';
 
   const actions = [
-    { key: 'deposit', label: 'Deposit / Withdraw', onClick: () => setOverlay('transactions') },
-    { key: 'beneficiaries', label: 'Beneficiaries', onClick: () => setOverlay('beneficiaries') },
-    //{ key: 'statements', label: 'Statements', onClick: () => onNavigate('transactions') },
-    { key: 'cards', label: 'Manage Cards', onClick: () => setOverlay('cards') },
+    { key: 'deposit', label: 'Deposit / Withdraw', onClick: () => setOverlay('transactions'), icon: '↗' },
+    { key: 'beneficiaries', label: 'Add Beneficiaries', onClick: () => setOverlay('beneficiaries'), icon: '+' },
   ];
 
   return (
@@ -130,10 +127,10 @@ export default function CustomerHome({ userName, me, onNavigate }) {
         <p className="text-sm text-neutral-400">Total balance</p>
         <p className="my-3 text-5xl font-light md:text-6xl">{money.format(total)}</p>
         <div className="flex flex-wrap gap-3">
-          {actions.map(({ key, label, onClick }) => (
+          {actions.map(({ key, label, onClick, icon }) => (
             <button key={key} type="button" onClick={onClick}
               className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm hover:bg-purple-600/30">
-              <span className="mr-2 text-purple-400">↗</span>{label}
+              <span className="mr-2 text-purple-400">{icon || '↗'}</span>{label}
             </button>
           ))}
         </div>
@@ -255,7 +252,6 @@ export default function CustomerHome({ userName, me, onNavigate }) {
         <Modal title={OVERLAYS[overlay].title} onClose={closeOverlay}>
           {overlay === 'transactions' && <TransactionsPage me={me} mode="form" />}
           {overlay === 'beneficiaries' && <BeneficiaryPage me={me} mode="form" />}
-          {overlay === 'cards' && <Cards isCustomer />}
         </Modal>
       )}
     </div>

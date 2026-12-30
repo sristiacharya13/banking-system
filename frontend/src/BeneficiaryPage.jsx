@@ -44,7 +44,7 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
   const isManager = me.roles?.includes('ROLE_MANAGER');
   const isCustomer = me.roles?.includes('ROLE_CUSTOMER');
   const isStaff = isManager || me.roles?.includes('ROLE_TELLER') || me.roles?.includes('ROLE_ADMIN');
-  const showForm = (mode === 'form' || mode === 'full') && isCustomer;
+  const showForm = (mode === 'form') && isCustomer;
   const showDetails = mode === 'details' || mode === 'full';
 
   const [accounts, setAccounts] = useState([]);
@@ -54,6 +54,7 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [otps, setOtps] = useState({});
 
   async function load() {
@@ -102,6 +103,7 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
     run(async () => {
       const saved = await apiRequest(B_URL, { method: 'POST', body: toBody(form) });
       setForm(EMPTY);
+      setAdding(false);
       return resultOf(saved);
     });
   }
@@ -176,8 +178,19 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
 
   return (
     <main>
-      {mode === 'full' && <h1>Beneficiaries</h1>}
-      {!editing && notice}
+      {mode === 'full' && (
+        <div className="mb-5 flex items-center justify-between">
+          <h1>Beneficiaries</h1>
+          {isCustomer && (
+            <button type="button" onClick={() => setAdding(true)}
+              className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm hover:bg-purple-600/30 text-white inline-flex items-center gap-2">
+              <span className="text-purple-400 font-bold">+</span> Add Beneficiaries
+            </button>
+          )}
+        </div>
+      )}
+      {mode !== 'full' && <h1>Beneficiaries</h1>}
+      {!editing && !adding && notice}
       
       {/* {isCustomer && (
         <Assistant
@@ -264,6 +277,33 @@ export default function BeneficiaryPage({ me, mode = 'full' }) {
             </table>
           )}
         </section>
+      )}
+
+      {adding && (
+        <Modal title="Add Beneficiary" onClose={() => setAdding(false)}>
+          <form onSubmit={handleAdd} className="space-y-4 text-left">
+            {notice}
+            <label className="block text-sm text-neutral-400">
+              Your Account
+              <select value={form.accountId} required className={`${field} mt-1`}
+                onChange={(e) => setForm({ ...form, accountId: e.target.value })}>
+                <option value="">Select account</option>
+                {accounts.filter((a) => a.status === 'ACTIVE').map((a) => (
+                  <option key={a.id} value={a.id}>{a.accountNumber}</option>
+                ))}
+              </select>
+            </label>
+            <Fields values={form} onChange={setForm} />
+            <div className="flex flex-wrap gap-3 pt-2">
+              <button type="submit" disabled={busy} className={`${gradient} rounded-xl px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50`}>
+                {busy ? 'Please wait...' : 'Add Beneficiary'}
+              </button>
+              <button type="button" className={secondary} onClick={() => setAdding(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {editing && (
