@@ -4,6 +4,18 @@ import { gradient } from './ui.jsx';
 
 const suggestions = ['Show my cards', 'Freeze my card', 'Show pending beneficiaries', 'What is my balance?'];
 
+function HashChatIcon() {
+  return (
+    <svg className="h-8 w-8 text-purple-400" viewBox="0 0 32 32" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 5h20a3 3 0 013 3v13a3 3 0 01-3 3H13l-7 5v-5a3 3 0 01-3-3V8a3 3 0 013-3z" />
+      {['M14 9.5l-2 10', 'M20 9.5l-2 10', 'M11 12.5h11', 'M10 16.5h11'].map((d, i) => (
+        <path key={d} d={d} pathLength="1" className="hash-line" style={{ animationDelay: `${i * 0.15}s` }} />
+      ))}
+    </svg>
+  );
+}
+
 export default function ChatBot({ onDone }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -66,7 +78,7 @@ export default function ChatBot({ onDone }) {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3"
+    <div className="fixed bottom-5 left-5 z-50 flex flex-col items-start gap-3 md:left-24"
       onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       {open && (
         <div className="flex h-[32rem] max-h-[75vh] w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e12] text-neutral-100 shadow-2xl sm:w-96">
@@ -120,8 +132,8 @@ export default function ChatBot({ onDone }) {
       )}
 
       <button aria-label="Open banking assistant" onClick={() => setOpen(!open)}
-        className={`${gradient} flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-lg`}>
-        💬
+        className="flex h-14 w-14 items-center justify-center rounded-full border border-purple-400/50 bg-[#15151b] shadow-lg shadow-purple-900/40 transition hover:scale-110">
+        <HashChatIcon />
       </button>
     </div>
   );
