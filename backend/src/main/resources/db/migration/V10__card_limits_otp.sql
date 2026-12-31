@@ -1,0 +1,11 @@
+ALTER TABLE card
+    ADD COLUMN atm_limit    DECIMAL(19,2) NOT NULL DEFAULT 20000,
+    ADD COLUMN pos_limit    DECIMAL(19,2) NOT NULL DEFAULT 50000,
+    ADD COLUMN online_limit DECIMAL(19,2) NOT NULL DEFAULT 25000;
+
+CREATE TABLE card_otp (
+    card_id    BIGINT PRIMARY KEY,
+    otp_hash   VARCHAR(100) NOT NULL,
+    expires_at DATETIME     NOT NULL,
+    attempts   INT          NOT NULL DEFAULT 0
+);
