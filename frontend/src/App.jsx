@@ -138,8 +138,10 @@ function AdminDashboard() {
 
       {showForm && (
         <form onSubmit={createUser} className="mb-5 flex flex-wrap gap-3">
-          <input className={field} type="email" placeholder="Google email" value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <input className={field} type="email" placeholder="name@gmail.com" value={form.email}
+          pattern="(?=[a-zA-Z0-9.]{6,30}@)[a-zA-Z0-9]+(\.[a-zA-Z0-9]+)*@gmail\.com"
+          title="Enter a valid Gmail address"
+          onChange={(e) => setForm({ ...form, email: e.target.value.trim() })} required />
           <select className={field} value={form.role}
             onChange={(e) => setForm({ ...form, role: e.target.value })}>
             <option value="TELLER">Teller</option>
