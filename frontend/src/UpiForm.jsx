@@ -115,7 +115,7 @@ export default function UpiForm() {
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      <Panel title="Pay with UPI" action={
+      <Panel title="Pay to UPI" action={
         <button className="text-sm text-purple-400" onClick={startPin} disabled={busy}>
           {profile.pinSet ? 'Reset PIN' : 'Set PIN'}
         </button>
