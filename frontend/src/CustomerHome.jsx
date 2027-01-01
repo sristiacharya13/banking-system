@@ -5,6 +5,7 @@ import { CashFlow } from './Charts.jsx';
 import TransactionsPage from './TransactionsPage.jsx';
 import BeneficiaryPage from './BeneficiaryPage.jsx';
 import Cards from './Cards.jsx';
+import RecentTransactions from './RecentTransactions.jsx';
 
 // check this against the @GetMapping in your TransactionController
 const TRANSACTIONS_URL = '/api/transactions?page=0&size=200';
@@ -228,25 +229,7 @@ export default function CustomerHome({ userName, me, onNavigate }) {
         </form>
       </Panel>
 
-      <Panel title="Recent transactions" className="xl:col-span-3"
-        action={<button className="text-sm text-purple-400" onClick={() => onNavigate('transactions')}>View all</button>}>
-        {transactions.length === 0 && <p className="text-sm text-neutral-500">No transactions yet.</p>}
-        <ul className="divide-y divide-white/5">
-          {transactions.slice(0, 5).map((t) => (
-            <li key={t.transactionNumber} className="flex items-center justify-between gap-3 py-3">
-              <div>
-                <p className="text-sm font-medium">{t.description || t.type}</p>
-                <p className="text-xs text-neutral-500">
-                  {formatDateTime(t.createdAt)} • account {t.accountNumber.slice(-4)}
-                </p>
-              </div>
-              <span className={isCredit(t) ? 'text-emerald-300' : 'text-neutral-100'}>
-                {isCredit(t) ? '+' : '−'}{money.format(t.amount)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Panel>
+      <RecentTransactions transactions={transactions} onViewAll={() => onNavigate('transactions')} />
 
       {overlay && (
         <Modal title={OVERLAYS[overlay].title} onClose={closeOverlay}>

@@ -12,12 +12,16 @@ const formatDate = (value) => value
   ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
   : 'Not issued yet';
 
+const ORDER = ['ACTIVE', 'REQUESTED', 'ISSUED', 'FROZEN'];
+const HIDDEN = '•••• •••• •••• ••••';
+
 export default function Cards({ isCustomer, userName }) {
   const [cards, setCards] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [accountId, setAccountId] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [message, setMessage] = useState('');
+  const [visible, setVisible]=useState({});
 
   const load = async () =>
     setCards(await apiRequest(isCustomer ? '/api/cards/me' : '/api/cards'));
@@ -48,7 +52,7 @@ export default function Cards({ isCustomer, userName }) {
   }
 
   const isClosed = (c) => ['BLOCKED', 'REJECTED'].includes(c.status);
-  const openCards = cards.filter((c) => !isClosed(c));
+  const openCards = cards.filter((c) => !isClosed(c)).sort((a,b)=>ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
   const closedCards = cards.filter(isClosed);
   const eligible = accounts.filter((a) =>
     a.status === 'ACTIVE' && !openCards.some((c) => c.accountNumber === a.accountNumber));
@@ -67,7 +71,11 @@ export default function Cards({ isCustomer, userName }) {
   const tile = (c) => (
     <div key={c.id} className="rounded-2xl border border-white/10 bg-[#0e0e12] p-5">
       <div className="flex items-center justify-between">
-        <span className="font-mono tracking-widest">•••• {c.maskedNumber.slice(-4)}</span>
+        <span className="font-mono tracking-widest">•••• {visible[c.id] ? c.maskedNumber.slice(-4) : '••••'}</span>
+            <button type="button" className="text-xs text-purple-400" aria-pressed={!!visible[c.id]}
+            onClick={() => setVisible({ ...visible, [c.id]: !visible[c.id] })}>
+            {visible[c.id] ? 'Hide' : 'Show'}
+          </button>
         <Badge status={c.status} />
       </div>
       <p className="mt-3 text-sm text-neutral-400">Account •••• {c.accountNumber.slice(-4)}</p>
@@ -120,7 +128,7 @@ export default function Cards({ isCustomer, userName }) {
 
       {closedCards.length > 0 && (
         <>
-          <h2 className="text-lg font-semibold text-neutral-400">Closed cards</h2>
+          <h2 className="text-lg font-semibold text-neutral-400">Archived cards</h2>
           {grid(closedCards)}
         </>
       )}
@@ -136,6 +144,7 @@ export default function Cards({ isCustomer, userName }) {
 function CardDetails({ card: c, userName, send, message, onClose }) {
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
+  const [showNumber, setShowNumber] = useState(false);
   const url = `/api/cards/${c.id}`;
   const is = (...statuses) => statuses.includes(c.status);
 
@@ -172,7 +181,12 @@ function CardDetails({ card: c, userName, send, message, onClose }) {
         </div>
 
         <div className={look}>
-          <BankCard number={c.maskedNumber} name={userName} expiry={c.expiryDate} float={false}/>
+          <BankCard number={showNumber ? c.maskedNumber : HIDDEN} name={userName} expiry={c.expiryDate} float={false}/>
+        </div>
+                <div className="mt-3 text-center">
+          <button type="button" className="text-sm text-purple-400" onClick={() => setShowNumber(!showNumber)}>
+            {showNumber ? 'Hide card number' : 'Show card number'}
+          </button>
         </div>
         <p className="mt-6 text-center text-sm text-neutral-400">
           Account •••• {c.accountNumber.slice(-4)} · Expires on {formatDate(c.expiryDate)}
