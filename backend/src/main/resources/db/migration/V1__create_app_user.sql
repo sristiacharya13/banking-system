@@ -1,0 +1,6 @@
+CREATE TABLE app_user (
+    id      BIGINT AUTO_INCREMENT PRIMARY KEY,
+    email   VARCHAR(255) NOT NULL UNIQUE,
+    role    VARCHAR(20)  NOT NULL,
+    enabled BOOLEAN      NOT NULL DEFAULT TRUE
+);

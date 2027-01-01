@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://spore-broaden-hurray.ngrok-free.dev/api/:path*" },
+    { "source": "/oauth2/:path*", "destination": "https://spore-broaden-hurray.ngrok-free.dev/oauth2/:path*" },
+    { "source": "/login/oauth2/:path*", "destination": "https://spore-broaden-hurray.ngrok-free.dev/login/oauth2/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

@@ -1,0 +1,21 @@
+CREATE TABLE account (
+    id                BIGINT NOT NULL AUTO_INCREMENT,
+    account_number    VARCHAR(20) NOT NULL,
+    account_type      VARCHAR(20) NOT NULL,
+    status            VARCHAR(20) NOT NULL,
+    balance           DECIMAL(19,2) NOT NULL DEFAULT '0.00',
+    rejection_reason  VARCHAR(500) DEFAULT NULL,
+    approved_by_id    BIGINT DEFAULT NULL,
+    created_at        TIMESTAMP NOT NULL,
+    updated_at        TIMESTAMP NOT NULL,
+    app_user_id       BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_account_number (account_number),
+    KEY fk_account_approved_by (approved_by_id),
+    KEY idx_account_app_user (app_user_id),
+    KEY idx_account_status (status),
+    CONSTRAINT fk_account_app_user FOREIGN KEY (app_user_id) REFERENCES app_user(id),
+    CONSTRAINT fk_account_approved_by FOREIGN KEY (approved_by_id) REFERENCES app_user(id),
+    CONSTRAINT ck_account_status CHECK (status in ('PENDING','APPROVED','ACTIVE','FROZEN','REJECTED')),
+    CONSTRAINT ck_account_type CHECK (account_type in ('SAVINGS','CURRENT')))
+    ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
